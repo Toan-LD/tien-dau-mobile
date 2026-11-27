@@ -7,7 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { SampleDataPanel } from "@/components/settings/sample-data-panel";
 import { Button } from "@/components/ui/button";
 import { PressableScale } from "@/components/ui/pressable-scale";
-import { Colors, Spacing } from "@/constants/theme";
+import { Colors, NewEntryButton, Spacing } from "@/constants/theme";
 import { useAuth } from "@/lib/auth";
 
 export default function SettingsScreen() {
@@ -70,7 +70,10 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: Colors.background },
-    content: { padding: Spacing.three },
+    content: {
+        padding: Spacing.three,
+        paddingBottom: Spacing.three + NewEntryButton.raise,
+    },
     pageTitle: {
         fontSize: 22,
         fontWeight: "700",

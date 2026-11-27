@@ -14,7 +14,7 @@ import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { MonthPicker, type YearMonth } from "@/components/ui/month-picker";
 import { PeriodNav } from "@/components/ui/period-nav";
 import { StatCard, StatRow } from "@/components/ui/stat-card";
-import { Colors, Spacing } from "@/constants/theme";
+import { Colors, NewEntryButton, Spacing } from "@/constants/theme";
 import type { TxType } from "@/lib/categories";
 import { formatMonthTitle } from "@/lib/dates";
 import { formatVND } from "@/lib/money";
@@ -179,5 +179,5 @@ const styles = StyleSheet.create({
         paddingHorizontal: Spacing.three,
         paddingTop: Spacing.two,
     },
-    bottomSpace: { height: Spacing.five },
+    bottomSpace: { height: NewEntryButton.raise + Spacing.two },
 });

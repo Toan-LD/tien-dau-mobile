@@ -10,12 +10,13 @@ import {
 import { Animated, Pressable, StyleSheet, Text } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Colors, Spacing } from "@/constants/theme";
+import { Colors, NewEntryButton, Spacing } from "@/constants/theme";
 
 const DEFAULT_DURATION_MS = 1000;
 const ACTION_DURATION_MS = 5000;
 const FADE_MS = 150;
-const TAB_BAR_HEIGHT = 64;
+const TAB_BAR_HEIGHT = 49;
+const ABOVE_TAB_BAR = TAB_BAR_HEIGHT + NewEntryButton.raise + Spacing.two;
 
 type ToastOptions = {
     message: string;
@@ -98,7 +99,7 @@ export function ToastProvider({
                     pointerEvents="box-none"
                     style={[
                         styles.toast,
-                        { bottom: insets.bottom + TAB_BAR_HEIGHT, opacity },
+                        { bottom: insets.bottom + ABOVE_TAB_BAR, opacity },
                     ]}
                 >
                     <Text style={styles.message}>{toast.message}</Text>

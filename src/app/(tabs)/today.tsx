@@ -25,7 +25,7 @@ import { PeriodNav } from "@/components/ui/period-nav";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { StatCard, StatRow } from "@/components/ui/stat-card";
 import { useToast } from "@/components/ui/toast";
-import { Colors, Spacing } from "@/constants/theme";
+import { Colors, NewEntryButton, Spacing } from "@/constants/theme";
 import type { TxType } from "@/lib/categories";
 import { resolveDate, toLocalDateString } from "@/lib/dates";
 import { formatVND } from "@/lib/money";
@@ -254,6 +254,7 @@ export default function ListScreen() {
                         row.kind === "day" ? `day-${row.group.date}` : row.tx.id
                     }
                     ListHeaderComponent={header}
+                    ListFooterComponent={<View style={styles.listEnd} />}
                     ListEmptyComponent={
                         items && !showingOld ? (
                             <Text style={styles.empty}>
@@ -328,6 +329,7 @@ export default function ListScreen() {
 const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: Colors.background },
     listArea: { flex: 1 },
+    listEnd: { height: NewEntryButton.raise + Spacing.two },
     periodRow: {
         paddingHorizontal: Spacing.three,
         paddingVertical: Spacing.two,

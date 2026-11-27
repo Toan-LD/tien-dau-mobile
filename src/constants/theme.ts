@@ -27,7 +27,7 @@ export const Spacing = {
 
 export const NewEntryButton = {
     size: 60,
-    raise: 24,
+    raise: 30,
 } as const;
 
 export const ChartColors = {

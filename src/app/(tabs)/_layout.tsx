@@ -126,8 +126,9 @@ const styles = StyleSheet.create({
         backgroundColor: Colors.primary,
         alignItems: "center",
         justifyContent: "center",
-        marginTop: -NewEntryButton.raise,
-        marginBottom: Spacing.half,
+        position: "absolute",
+        top: -NewEntryButton.raise,
+        alignSelf: "center",
     },
     newEntryLabel: { fontSize: 10, fontWeight: "600", color: Colors.text },
 });

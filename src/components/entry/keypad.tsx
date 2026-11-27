@@ -92,7 +92,12 @@ export function Keypad({ onKey }: Readonly<{ onKey(a: AmountAction): void }>) {
 }
 
 const styles = StyleSheet.create({
-    pad: { backgroundColor: Colors.border, gap: 1 },
+    pad: {
+        backgroundColor: Colors.border,
+        gap: 1,
+        borderBottomWidth: 1,
+        borderBottomColor: Colors.border,
+    },
     row: { flexDirection: "row", gap: 1 },
     key: {
         flex: 1,

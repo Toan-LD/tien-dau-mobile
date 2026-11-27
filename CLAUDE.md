@@ -22,6 +22,8 @@ npm run format            # format everything with Prettier (format:check to ver
 npx tsc --noEmit          # typecheck
 npm test                  # unit tests (jest-expo)
 npx expo install <pkg>    # add dependencies
+npx expo prebuild --platform android   # (re)generate android/ (gitignored); only on a fresh clone or after app.json changes
+npm run build:apk         # release APK (arm64 only) for daily use without Expo: android/app/build/outputs/apk/release/app-release.apk (docs/setup.md Phần 8)
 npx supabase start && npx supabase db reset   # local DB (needs Docker)
 npx supabase test db      # pgTAP tests in supabase/tests/database
 npm run test:fn           # Deno tests for supabase/functions (_shared/, chat/)
@@ -39,7 +41,7 @@ Env: `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_KEY` (publishable key,
 
 ## Constraints from the spec that shape the code
 
-- **Expo Go only.** Don't add libraries that need a development build. That rules out native Google Sign-In: login uses Supabase OAuth in the in-app browser (expo-web-browser), with redirects through the `tiendaumobile` scheme and Expo Go's `exp://` URLs.
+- **Expo Go only.** Development still runs in Expo Go; the owner's daily-use copy is a locally built release APK (`npm run build:apk`, signed with the template debug keystore, `android.package` `com.toanld.tiendau`). Don't add libraries that need a development build. That rules out native Google Sign-In: login uses Supabase OAuth in the in-app browser (expo-web-browser), with redirects through the `tiendaumobile` scheme and Expo Go's `exp://` URLs.
 - **Android first.** The owner tests on an Android phone. Code must still run on iOS: no Android-only APIs. Web is out of scope for v1.
 - **Light mode only** (`app.json` `userInterfaceStyle: "light"`).
 - **Visual style:** neutral, muted colors, line icons in one dark gray color. No gradients, no emoji, no glass effects. The spec treats a UI that "looks AI-generated" as a failure.

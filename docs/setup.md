@@ -239,6 +239,60 @@ Chỉ cần đổi các secret `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, rồi
 
 ---
 
+## Phần 8. Cài app bằng file APK (dùng hằng ngày, không cần chạy Expo)
+
+Expo Go tải code từ máy tính mỗi lần mở app, nên máy tính phải đang chạy `npm run start:phone`. File APK thì chứa sẵn toàn bộ code: cài một lần là dùng được, không cần máy tính, không cần Expo Go. Chỉ cần máy tính khi muốn tạo bản APK mới.
+
+Phần này chỉ dành cho Android.
+
+### 8.1. Tạo file APK
+
+Máy tính cần có JDK 17 và Android SDK (cài cùng Android Studio, mặc định ở `~/Android/Sdk`). Chạy trong thư mục dự án:
+
+```bash
+# Chỉ cần ở lần đầu, hoặc sau khi sửa app.json: tạo thư mục android/
+npx expo prebuild --platform android
+
+# Tạo file APK
+npm run build:apk
+```
+
+Lần đầu mất khoảng 10 phút vì phải tải công cụ và biên dịch phần native. Các lần sau, khi chỉ sửa code TypeScript, mất chưa tới 1 phút (đo trên máy này: 39 giây). Build lâu lại như lần đầu khi thêm hoặc nâng cấp thư viện có phần native, hoặc sau khi chạy lại `npx expo prebuild`. Khi xong, file (khoảng 38 MB) nằm ở:
+
+```text
+android/app/build/outputs/apk/release/app-release.apk
+```
+
+Thư mục `android/` do máy tự sinh ra và không đưa lên git. Đừng sửa tay trong đó, vì `npx expo prebuild` xoá đi tạo lại.
+
+### 8.2. Cài vào điện thoại
+
+Cách 1, không cần cáp: gửi file `app-release.apk` sang điện thoại (Google Drive, Zalo, cáp USB chép file...), mở file đó trên điện thoại và bấm **Cài đặt**. Lần đầu Android hỏi quyền "Cài ứng dụng không rõ nguồn gốc" cho app bạn dùng để mở file: bấm cho phép. Nếu Play Protect cảnh báo, chọn **Vẫn cài đặt**.
+
+Cách 2, có cáp USB và đã bật **Gỡ lỗi USB** trên điện thoại:
+
+```bash
+~/Android/Sdk/platform-tools/adb install -r android/app/build/outputs/apk/release/app-release.apk
+```
+
+Cài xong, mở app **Tiền Đâu** và đăng nhập Google như bình thường. App này nằm riêng với Expo Go, hai bên không ảnh hưởng nhau.
+
+### 8.3. Khi sửa code
+
+Bản APK không tự cập nhật. Muốn có thay đổi mới trên điện thoại: chạy lại `npm run build:apk` rồi cài file mới đè lên (làm lại mục 8.2). Dữ liệu và trạng thái đăng nhập được giữ nguyên.
+
+Trong lúc đang viết code, vẫn dùng Expo Go như Phần 6 để thấy thay đổi ngay; chỉ tạo APK khi muốn cập nhật bản dùng hằng ngày.
+
+### 8.4. Lưu ý
+
+- File APK chứa địa chỉ và publishable key của Supabase lấy từ `.env.local` lúc build. Đây là key công khai nên không sao, nhưng đừng bao giờ đặt key bí mật vào biến `EXPO_PUBLIC_`.
+- APK đang được ký bằng khoá mặc định của công cụ (khoá debug, ai cũng có). Đủ cho việc tự cài lên máy mình, nhưng không dùng để đưa lên Google Play hay gửi cho người khác. Khi cần phát hành thật thì phải tạo khoá riêng.
+- `npm run build:apk` chỉ build cho chip arm64, loại chip của hầu hết điện thoại Android từ khoảng 2017 trở đi, để file nhẹ và build nhanh. Nếu khi cài điện thoại báo "ứng dụng không tương thích", điện thoại đó dùng chip 32-bit: sửa `arm64-v8a` thành `armeabi-v7a,arm64-v8a` trong lệnh `build:apk` ở `package.json` rồi build lại.
+- Lệnh `npm run android` giờ là build bản debug bằng Gradle (do `expo prebuild` yêu cầu), không còn mở Expo Go. Để chạy Expo Go vẫn dùng `npm run start:phone`.
+- Nếu đăng nhập Google trên bản APK báo lỗi, kiểm tra Phần 5 đã có dòng `tiendaumobile://**` trong Redirect URLs.
+
+---
+
 ## Xong thì báo cho Claude
 
 Báo theo dạng **"xong phần 1, 2, 3, 4, 5, 7"** (hoặc phần nào bị lỗi thì dán thông báo lỗi). **Không cần gửi key hay secret.** Claude sẽ tự chạy `npx supabase db pull` để lấy schema về.

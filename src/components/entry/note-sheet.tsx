@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { StyleSheet, TextInput } from "react-native";
+import { StyleSheet } from "react-native";
 
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
-import { Colors, Spacing } from "@/constants/theme";
+import { TextField } from "@/components/ui/text-field";
+import { Spacing } from "@/constants/theme";
 import { MAX_NOTE_LENGTH } from "@/lib/transactions";
 
 type Props = {
@@ -14,21 +15,25 @@ type Props = {
 
 export function NoteSheet({ visible, note, onDone }: Readonly<Props>) {
     const [draft, setDraft] = useState(note);
+    const [openCount, setOpenCount] = useState(0);
     const [wasVisible, setWasVisible] = useState(visible);
     if (visible !== wasVisible) {
         setWasVisible(visible);
-        if (visible) setDraft(note);
+        if (visible) {
+            setDraft(note);
+            setOpenCount(openCount + 1);
+        }
     }
 
     const done = () => onDone(draft.trim());
 
     return (
         <BottomSheet visible={visible} onClose={done} title="Mô tả">
-            <TextInput
-                value={draft}
+            <TextField
+                key={openCount}
+                initialValue={note}
                 onChangeText={setDraft}
                 placeholder="Thêm mô tả"
-                placeholderTextColor={Colors.textMuted}
                 multiline
                 autoFocus
                 maxLength={MAX_NOTE_LENGTH}
@@ -44,13 +49,7 @@ const styles = StyleSheet.create({
         minHeight: 88,
         maxHeight: 160,
         textAlignVertical: "top",
-        padding: 12,
-        fontSize: 15,
-        color: Colors.text,
-        backgroundColor: Colors.background,
-        borderWidth: 1,
-        borderColor: Colors.border,
-        borderRadius: 10,
+        paddingVertical: 12,
     },
     button: { marginTop: Spacing.three },
 });

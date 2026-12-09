@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
-import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { CategoryIcon } from "@/components/category-icon";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { SelectableTile } from "@/components/ui/selectable-tile";
+import { TextField } from "@/components/ui/text-field";
 import { Colors, Spacing } from "@/constants/theme";
 import {
     createCategory,
@@ -41,6 +42,7 @@ export function CategorySheet({
     const [error, setError] = useState<string | null>(null);
     const [creating, setCreating] = useState(false);
     const creatingRef = useRef(false);
+    const [openCount, setOpenCount] = useState(0);
     const [wasVisible, setWasVisible] = useState(visible);
     const [gridWidth, setGridWidth] = useState(0);
     const cellWidth = Math.floor(gridWidth / ICON_COLUMNS);
@@ -51,6 +53,7 @@ export function CategorySheet({
             setIconKey(editing?.icon ?? DEFAULT_ICON_KEY);
             setError(null);
             setCreating(false);
+            setOpenCount(openCount + 1);
         }
     }
 
@@ -99,17 +102,17 @@ export function CategorySheet({
             onClose={onClose}
             title={editing ? "Sửa mục" : newTitle}
         >
-            <TextInput
-                value={name}
-                onChangeText={(t) => {
-                    setName(t);
+            <TextField
+                key={openCount}
+                initialValue={editing?.name ?? ""}
+                onChangeText={(typedName) => {
+                    setName(typedName);
                     setError(null);
                 }}
                 placeholder="Tên mục"
-                placeholderTextColor={Colors.textMuted}
                 autoFocus={!editing}
                 maxLength={MAX_CATEGORY_NAME_LENGTH}
-                style={[styles.input, error !== null && styles.inputError]}
+                invalid={error !== null}
             />
             {error !== null && <Text style={styles.error}>{error}</Text>}
             <ScrollView
@@ -154,17 +157,6 @@ export function CategorySheet({
 }
 
 const styles = StyleSheet.create({
-    input: {
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        fontSize: 15,
-        color: Colors.text,
-        backgroundColor: Colors.background,
-        borderWidth: 1,
-        borderColor: Colors.border,
-        borderRadius: 10,
-    },
-    inputError: { borderColor: Colors.danger },
     error: { marginTop: Spacing.one, fontSize: 12, color: Colors.danger },
     icons: { maxHeight: 200, marginTop: Spacing.three },
     iconsContent: { flexDirection: "row", flexWrap: "wrap" },

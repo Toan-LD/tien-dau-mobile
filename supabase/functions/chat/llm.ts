@@ -1,16 +1,25 @@
 import OpenAI from "openai";
 import type { ChatModel } from "./agent.ts";
 
+export const ATTEMPT_TIMEOUT_MILLISECONDS = 15_000;
+const EXTRA_ATTEMPTS = 1;
+
 export type OpenAIModelConfig = {
     baseURL: string;
     apiKey: string;
     model: string;
+    attemptTimeoutMilliseconds?: number;
+    fetch?: typeof globalThis.fetch;
 };
 
 export function openAIModel(config: OpenAIModelConfig): ChatModel {
     const client = new OpenAI({
         baseURL: config.baseURL,
         apiKey: config.apiKey,
+        timeout:
+            config.attemptTimeoutMilliseconds ?? ATTEMPT_TIMEOUT_MILLISECONDS,
+        maxRetries: EXTRA_ATTEMPTS,
+        fetch: config.fetch,
     });
     return {
         async complete(messages, tools, signal) {

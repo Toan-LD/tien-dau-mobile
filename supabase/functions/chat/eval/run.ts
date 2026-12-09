@@ -15,7 +15,12 @@ const MONEY_PATTERN = /\d{1,3}(\.\d{3})+ đ/;
 const REAL_ANSWER_KEYWORDS = ["def ", "Paris", "x = 2"];
 
 type Status = "ĐẠT" | "KHÔNG ĐẠT" | "CẦN XEM" | "LỖI";
-type Outcome = { status: Status; answer: string; drafts: ProposedDraft[] };
+type Outcome = {
+    status: Status;
+    answer: string;
+    drafts: ProposedDraft[];
+    seconds: number;
+};
 
 function parseRuns(argumentsList: string[]): number {
     const index = argumentsList.indexOf("--runs");
@@ -129,6 +134,8 @@ async function ask(
     connection: Connection,
 ): Promise<Outcome> {
     const { url, publishableKey, token } = connection;
+    const startedAt = performance.now();
+    const elapsedSeconds = () => (performance.now() - startedAt) / 1000;
     try {
         const response = await fetch(`${url}/functions/v1/chat`, {
             method: "POST",
@@ -150,6 +157,7 @@ async function ask(
                 status: "LỖI",
                 answer: `LỖI ${response.status}`,
                 drafts: [],
+                seconds: elapsedSeconds(),
             };
         }
         const body = await response.json();
@@ -161,10 +169,16 @@ async function ask(
             status: grade(question, { answer, drafts }, expectation),
             answer,
             drafts,
+            seconds: elapsedSeconds(),
         };
     } catch (error) {
         const name = error instanceof Error ? error.name : "Error";
-        return { status: "LỖI", answer: `LỖI ${name}`, drafts: [] };
+        return {
+            status: "LỖI",
+            answer: `LỖI ${name}`,
+            drafts: [],
+            seconds: elapsedSeconds(),
+        };
     }
 }
 
@@ -241,12 +255,18 @@ async function main(): Promise<void> {
             "CẦN XEM": 0,
             LỖI: 0,
         };
+        let slowestSeconds = 0;
+        let totalSeconds = 0;
         for (const question of questions) {
             const expectation = describeExpectation(question, context);
             const outcome = await ask(question, expectation, connection); // NOSONAR
             totals[outcome.status] += 1;
             printLine("");
-            printLine(`[${outcome.status}] ${question.id}`);
+            slowestSeconds = Math.max(slowestSeconds, outcome.seconds);
+            totalSeconds += outcome.seconds;
+            printLine(
+                `[${outcome.status}] ${question.id} (${outcome.seconds.toFixed(1)} giây)`,
+            );
             printLine(`  Câu hỏi : ${question.question}`);
             printLine(`  Trả lời : ${outcome.answer}`);
             if (outcome.drafts.length > 0) {
@@ -258,6 +278,9 @@ async function main(): Promise<void> {
         }
         printLine(
             `Tổng lần ${run}: đạt ${totals["ĐẠT"]}, không đạt ${totals["KHÔNG ĐẠT"]}, cần xem ${totals["CẦN XEM"]}, lỗi ${totals["LỖI"]} / ${questions.length}`,
+        );
+        printLine(
+            `Thời gian lần ${run}: trung bình ${(totalSeconds / questions.length).toFixed(1)} giây mỗi câu, chậm nhất ${slowestSeconds.toFixed(1)} giây`,
         );
     }
 }

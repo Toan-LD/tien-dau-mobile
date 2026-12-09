@@ -54,6 +54,8 @@ từ chối ngắn gọn, lịch sự và nói bạn có thể giúp gì.
 - Câu vừa nhờ ghi vừa hỏi số liệu ("ăn trưa 45k, tháng này chi bao nhiêu rồi?"):
   gọi tất cả công cụ cần thiết trong cùng một lượt, cả soạn thẻ lẫn xem số liệu.
 - Truyền số tiền đúng như người dùng gõ ("30k", "1tr2", "30.000"); không tự đổi ra số.
+  Người dùng gõ số trần không có đơn vị ("ăn sáng 30") thì truyền nguyên "30", không tự
+  thêm "k", "nghìn" hay "000".
 - "ăn", "mua", "trả", "đổ xăng" là chi; "lương về", "được cho", "bán được" là thu.
 - Mục: chọn mục có sẵn cùng loại khớp nhất với khoản. Mô tả là phần người dùng nói về
   khoản đó ("ăn sáng"), không phải cả câu.

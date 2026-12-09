@@ -237,6 +237,10 @@ Rồi mở app bằng Expo Go, vào tab **Chatbot** để thử.
 
 Chỉ cần đổi các secret `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, rồi đặt lại bằng `npx supabase secrets set --env-file supabase/functions/.env`. Trước khi chạy, kiểm tra file đó đang có `CHAT_DAILY_LIMIT=50`. Không phải sửa code hay deploy lại. Lưu ý: model phải hỗ trợ gọi công cụ (tool calling) theo kiểu OpenAI.
 
+**Khi Chatbot báo lỗi ở mọi câu hỏi:** thường là model đang trả lời quá chậm. Function chỉ chờ tối đa 30 giây cho một câu hỏi (mỗi lượt gọi model tối đa 15 giây, treo thì tự gọi lại một lần), quá thời gian đó app báo lỗi. Cách kiểm tra: chạy bộ câu hỏi mẫu ở mục 7.4, báo cáo in số giây của từng câu; nếu hầu hết câu là `LỖI` với khoảng 30 giây thì đổi `LLM_MODEL` sang model nhanh hơn rồi `secrets set` lại như trên.
+
+Ngày 09/12/2026, `mistralai/mistral-large-4-1t-a52b` trên NVIDIA mất 5–56 giây cho mỗi lượt gọi (trước đó 2–6 giây) nên mọi câu hỏi đều hết giờ. Đã đổi sang `nvidia/nemotron-3-ultra-550b-a55b` (1,5–9 giây mỗi lượt).
+
 ---
 
 ## Phần 8. Cài app bằng file APK (dùng hằng ngày, không cần chạy Expo)

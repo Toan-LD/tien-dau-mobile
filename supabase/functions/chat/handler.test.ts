@@ -626,3 +626,221 @@ Deno.test("hôm nay theo giờ Việt Nam lúc 00:30", async () => {
     const { body } = await readResponse(response);
     assertEquals(body.drafts[0].date, "2026-11-06");
 });
+
+function streamingModel(
+    rounds: { textDeltas: string[]; reply: ChatCompletionMessage }[],
+): ChatModel {
+    let round = 0;
+    return {
+        complete(_messages, _tools, _signal, onTextDelta) {
+            const current = rounds[round];
+            round += 1;
+            for (const text of current.textDeltas) onTextDelta?.(text);
+            return Promise.resolve(current.reply);
+        },
+    };
+}
+
+async function readEvents(response: Response) {
+    assertEquals(response.status, 200);
+    assertEquals(response.headers.get("Content-Type"), "text/event-stream");
+    const text = await response.text();
+    return text
+        .split("\n\n")
+        .filter((block) => block !== "")
+        .map((block) => {
+            assert(block.startsWith("data: "), `khối lạ: ${block}`);
+            return JSON.parse(block.slice("data: ".length));
+        });
+}
+
+Deno.test(
+    "stream: gửi từng đoạn chữ rồi sự kiện done mang câu trả lời đầy đủ",
+    async () => {
+        const { handle } = setup({
+            model: streamingModel([
+                {
+                    textDeltas: ["Tháng này ", "bạn chi 0 đ."],
+                    reply: textReply("Tháng này bạn chi 0 đ."),
+                },
+            ]),
+            remaining: 41,
+        });
+
+        const response = await handle(
+            chatRequest({
+                question: "Tháng này tôi chi bao nhiêu?",
+                history: [],
+                stream: true,
+            }),
+        );
+
+        assertEquals(await readEvents(response), [
+            { type: "delta", text: "Tháng này " },
+            { type: "delta", text: "bạn chi 0 đ." },
+            {
+                type: "done",
+                reply: "Tháng này bạn chi 0 đ.",
+                drafts: [],
+                remaining: 41,
+            },
+        ]);
+    },
+);
+
+Deno.test(
+    "stream: chữ viết trước khi gọi công cụ được báo bỏ bằng sự kiện restart",
+    async () => {
+        const { handle } = setup({
+            model: streamingModel([
+                {
+                    textDeltas: ["Để mình xem"],
+                    reply: toolCallReply("get_summary", {
+                        period: "this_month",
+                    }),
+                },
+                {
+                    textDeltas: ["Bạn chi 0 đ."],
+                    reply: textReply("Bạn chi 0 đ."),
+                },
+            ]),
+        });
+
+        const response = await handle(
+            chatRequest({
+                question: "Chi bao nhiêu?",
+                history: [],
+                stream: true,
+            }),
+        );
+
+        assertEquals(
+            (await readEvents(response)).map((event) => event.type),
+            ["delta", "restart", "delta", "done"],
+        );
+    },
+);
+
+Deno.test(
+    "stream: chỉ soạn thẻ thì done mang drafts, không có delta",
+    async () => {
+        const { handle } = setup({
+            model: streamingModel([
+                {
+                    textDeltas: [],
+                    reply: toolCallReply("propose_transaction", breakfastCall),
+                },
+            ]),
+        });
+
+        const response = await handle(
+            chatRequest({ question: "ăn sáng 30k", history: [], stream: true }),
+        );
+
+        const events = await readEvents(response);
+        assertEquals(events.length, 1);
+        assertEquals(events[0].type, "done");
+        assertEquals(events[0].reply, "Bạn kiểm tra thẻ rồi bấm Lưu nhé.");
+        assertEquals(events[0].drafts.length, 1);
+        assertEquals(events[0].drafts[0].amount, 30000);
+    },
+);
+
+Deno.test(
+    "stream: quá giờ thì gửi sự kiện error timeout rồi đóng",
+    async () => {
+        const { handle } = setup({
+            model: hangingModel,
+            timeoutMilliseconds: 50,
+        });
+
+        const response = await handle(
+            chatRequest({ question: "Chào", history: [], stream: true }),
+        );
+
+        assertEquals(await readEvents(response), [
+            { type: "error", error: "timeout" },
+        ]);
+    },
+);
+
+Deno.test("stream: model lỗi thì gửi sự kiện error server_error", async () => {
+    const captured = captureConsoleError();
+    try {
+        const { handle } = setup({
+            model: {
+                complete: () => Promise.reject(new Error("nhà cung cấp sập")),
+            },
+        });
+
+        const response = await handle(
+            chatRequest({ question: "Chào", history: [], stream: true }),
+        );
+
+        assertEquals(await readEvents(response), [
+            { type: "error", error: "server_error" },
+        ]);
+        assert(
+            captured.lines.some((line) => line.includes("nhà cung cấp sập")),
+        );
+    } finally {
+        captured.restore();
+    }
+});
+
+Deno.test("stream: hết lượt trong ngày vẫn là 429 dạng JSON", async () => {
+    const { handle } = setup({ remaining: -1 });
+
+    const response = await handle(
+        chatRequest({ question: "Chào", history: [], stream: true }),
+    );
+
+    assertEquals(await readResponse(response), {
+        status: 429,
+        body: { error: "quota_exceeded" },
+    });
+});
+
+Deno.test("stream: app ngắt kết nối thì huỷ lượt gọi model", async () => {
+    let modelSignal: AbortSignal | undefined;
+    const { handle } = setup({
+        model: {
+            complete(_messages, _tools, signal) {
+                modelSignal = signal;
+                return new Promise((_resolve, reject) => {
+                    signal.addEventListener("abort", () =>
+                        reject(signal.reason),
+                    );
+                });
+            },
+        },
+        timeoutMilliseconds: 60_000,
+    });
+
+    const response = await handle(
+        chatRequest({ question: "Chào", history: [], stream: true }),
+    );
+    const reader = response.body!.getReader();
+    const firstRead = reader.read();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await reader.cancel();
+    await firstRead;
+
+    assert(modelSignal?.aborted);
+});
+
+Deno.test("không có stream: vẫn trả JSON như trước", async () => {
+    const { handle } = setup({
+        model: streamingModel([
+            { textDeltas: [], reply: textReply("Xin chào") },
+        ]),
+    });
+
+    const response = await handle(
+        chatRequest({ question: "Chào", history: [] }),
+    );
+
+    const { status, body } = await readResponse(response);
+    assertEquals(status, 200);
+    assertEquals(body.reply, "Xin chào");
+});

@@ -1,11 +1,8 @@
-import {
-    FunctionsFetchError,
-    FunctionsHttpError,
-    FunctionsRelayError,
-} from "@supabase/supabase-js";
+import { fetch } from "expo/fetch";
 
+import { createStreamEventReader } from "@/lib/chat-stream";
 import { MAX_AMOUNT } from "@/lib/money";
-import { supabase } from "@/lib/supabase";
+import { chatFunctionUrl, supabase, supabaseKey } from "@/lib/supabase";
 
 export const CHAT_REQUEST_TIMEOUT_MILLISECONDS = 40_000;
 
@@ -68,39 +65,90 @@ export function cleanReply(text: string): string {
         .trim();
 }
 
-function errorKind(error: unknown): ChatErrorKind {
-    if (error instanceof FunctionsHttpError) {
-        const response = error.context as { status?: number } | undefined;
-        return response?.status === 429 ? "quota" : "server";
+type ResponseBody = {
+    getReader(): {
+        read(): Promise<{ done: boolean; value?: Uint8Array }>;
+    };
+};
+
+function answerFrom(body: {
+    reply: string;
+    remaining: number;
+    drafts?: unknown;
+}): AskResult {
+    return {
+        ok: true,
+        reply: cleanReply(body.reply),
+        remaining: body.remaining,
+        drafts: parseDrafts(body.drafts),
+    };
+}
+
+async function readStreamedAnswer(
+    body: ResponseBody,
+    onPartialReply?: (text: string) => void,
+): Promise<AskResult> {
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    const readEvents = createStreamEventReader();
+    let partialReply = "";
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return { ok: false, kind: "network" };
+        let partialReplyChanged = false;
+        for (const event of readEvents(
+            decoder.decode(value, { stream: true }),
+        )) {
+            if (event.type === "done") return answerFrom(event);
+            if (event.type === "error") return { ok: false, kind: "server" };
+            partialReply =
+                event.type === "delta" ? partialReply + event.text : "";
+            partialReplyChanged = true;
+        }
+        if (partialReplyChanged) onPartialReply?.(cleanReply(partialReply));
     }
-    if (error instanceof FunctionsFetchError) return "network";
-    if (error instanceof FunctionsRelayError) return "server";
-    return "network";
 }
 
 export async function askChat(
     question: string,
     history: ChatTurn[],
     cards: CardState[],
+    onPartialReply?: (text: string) => void,
 ): Promise<AskResult> {
+    const controller = new AbortController();
+    const timer = setTimeout(
+        () => controller.abort(),
+        CHAT_REQUEST_TIMEOUT_MILLISECONDS,
+    );
     try {
-        const { data, error } = await supabase.functions.invoke("chat", {
-            body: { question, history, cards },
-            timeout: CHAT_REQUEST_TIMEOUT_MILLISECONDS,
+        const { data } = await supabase.auth.getSession();
+        const accessToken = data.session?.access_token;
+        if (!accessToken) return { ok: false, kind: "server" };
+
+        const response = await fetch(chatFunctionUrl, {
+            method: "POST",
+            headers: {
+                Authorization: `Bearer ${accessToken}`,
+                apikey: supabaseKey,
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ question, history, cards, stream: true }),
+            signal: controller.signal,
         });
-        if (error) return { ok: false, kind: errorKind(error) };
-        const body = data as {
-            reply: string;
-            remaining: number;
-            drafts?: unknown;
-        };
-        return {
-            ok: true,
-            reply: cleanReply(body.reply),
-            remaining: body.remaining,
-            drafts: parseDrafts(body.drafts),
-        };
+        if (!response.ok) {
+            return {
+                ok: false,
+                kind: response.status === 429 ? "quota" : "server",
+            };
+        }
+        const contentType = response.headers.get("Content-Type") ?? "";
+        if (!contentType.includes("text/event-stream") || !response.body) {
+            return answerFrom(await response.json());
+        }
+        return await readStreamedAnswer(response.body, onPartialReply);
     } catch {
         return { ok: false, kind: "network" };
+    } finally {
+        clearTimeout(timer);
     }
 }

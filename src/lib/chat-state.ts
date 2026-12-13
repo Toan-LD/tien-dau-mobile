@@ -20,7 +20,13 @@ export type ChatMessage =
     | { id: string; role: "error"; kind: ChatErrorKind; question: string }
     | DraftMessage;
 
-export type ChatState = { messages: ChatMessage[]; pending: boolean };
+export type PartialReply = { id: string; text: string };
+
+export type ChatState = {
+    messages: ChatMessage[];
+    pending: boolean;
+    partialReply?: PartialReply;
+};
 
 export type ChatAction =
     | { type: "send"; id: string; text: string }
@@ -31,6 +37,7 @@ export type ChatAction =
           text: string;
           drafts: { id: string; draft: ChatDraft }[];
       }
+    | { type: "replyProgress"; id: string; text: string }
     | { type: "fail"; id: string; kind: ChatErrorKind; question: string }
     | { type: "saveStart"; id: string }
     | { type: "saveDone"; id: string; transactionId: string }
@@ -205,6 +212,15 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
                     action.drafts,
                 ),
                 pending: false,
+            };
+        case "replyProgress":
+            if (!state.pending) return state;
+            return {
+                messages: state.messages,
+                pending: true,
+                partialReply: action.text
+                    ? { id: action.id, text: action.text }
+                    : undefined,
             };
         case "fail":
             return {

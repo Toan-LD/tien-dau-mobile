@@ -233,6 +233,91 @@ describe("chatReducer", () => {
         );
     });
 
+    it("replyProgress keeps the growing reply beside the messages while pending", () => {
+        const state = chatReducer(
+            { messages: [question], pending: true },
+            { type: "replyProgress", id: "m2", text: "Tháng này" },
+        );
+        expect(state).toEqual({
+            messages: [question],
+            pending: true,
+            partialReply: { id: "m2", text: "Tháng này" },
+        });
+
+        const longer = chatReducer(state, {
+            type: "replyProgress",
+            id: "m2",
+            text: "Tháng này bạn chi",
+        });
+        expect(longer.partialReply).toEqual({
+            id: "m2",
+            text: "Tháng này bạn chi",
+        });
+    });
+
+    it("replyProgress with empty text removes the partial reply", () => {
+        const state = chatReducer(
+            {
+                messages: [question],
+                pending: true,
+                partialReply: { id: "m2", text: "Để mình xem" },
+            },
+            { type: "replyProgress", id: "m2", text: "" },
+        );
+        expect(state.partialReply).toBeUndefined();
+        expect(state.pending).toBe(true);
+    });
+
+    it("replyProgress is ignored when no question is pending", () => {
+        const state: ChatState = { messages: [question], pending: false };
+        expect(
+            chatReducer(state, {
+                type: "replyProgress",
+                id: "m2",
+                text: "Muộn",
+            }),
+        ).toBe(state);
+    });
+
+    it("reply, fail and reset drop the partial reply", () => {
+        const streaming: ChatState = {
+            messages: [question],
+            pending: true,
+            partialReply: { id: "m2", text: "Tháng này" },
+        };
+        expect(
+            chatReducer(streaming, {
+                type: "reply",
+                id: "m2",
+                text: "Tháng này bạn chi 0 đ.",
+                drafts: [],
+            }).partialReply,
+        ).toBeUndefined();
+        expect(
+            chatReducer(streaming, {
+                type: "fail",
+                id: "m3",
+                kind: "server",
+                question: "Chào",
+            }).partialReply,
+        ).toBeUndefined();
+        expect(
+            chatReducer(streaming, { type: "reset" }).partialReply,
+        ).toBeUndefined();
+    });
+
+    it("saving a card while a reply streams keeps the partial reply", () => {
+        const state = chatReducer(
+            {
+                messages: [draftMessage("d1", 1)],
+                pending: true,
+                partialReply: { id: "m2", text: "Tháng này" },
+            },
+            { type: "saveStart", id: "d1" },
+        );
+        expect(state.partialReply).toEqual({ id: "m2", text: "Tháng này" });
+    });
+
     it("fail appends an error message carrying the question", () => {
         const state = chatReducer(
             { messages: [question], pending: true },

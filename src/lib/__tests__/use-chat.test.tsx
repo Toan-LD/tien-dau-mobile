@@ -111,6 +111,62 @@ beforeEach(() => {
     mockedCreateTransaction.mockReset();
 });
 
+it("shows the reply as it streams and reuses its id for the final message", async () => {
+    const pendingAnswer = deferred();
+    let reportPartialReply!: (text: string) => void;
+    mockedAskChat.mockImplementationOnce(
+        (_question, _history, _cards, onPartialReply) => {
+            reportPartialReply = onPartialReply!;
+            return pendingAnswer.promise;
+        },
+    );
+    const chat = renderChat();
+
+    act(() => chat.api.send("Tháng này tôi chi bao nhiêu?"));
+    expect(chat.api.partialReply).toBeUndefined();
+    act(() => reportPartialReply("Tháng này"));
+    expect(chat.api.partialReply?.text).toBe("Tháng này");
+    const partialReplyId = chat.api.partialReply?.id;
+
+    await act(async () => {
+        pendingAnswer.resolve({
+            ok: true,
+            reply: "Tháng này bạn chi 0 đ.",
+            remaining: 1,
+            drafts: [],
+        });
+        await pendingAnswer.promise;
+    });
+
+    expect(chat.api.partialReply).toBeUndefined();
+    expect(chat.api.messages[1]).toEqual({
+        id: partialReplyId,
+        role: "assistant",
+        text: "Tháng này bạn chi 0 đ.",
+    });
+    chat.unmount();
+});
+
+it("ignores streamed text that arrives after reset", () => {
+    let reportPartialReply!: (text: string) => void;
+    mockedAskChat.mockImplementationOnce(
+        (_question, _history, _cards, onPartialReply) => {
+            reportPartialReply = onPartialReply!;
+            return new Promise(() => {});
+        },
+    );
+    mockedAskChat.mockReturnValueOnce(new Promise(() => {}));
+    const chat = renderChat();
+
+    act(() => chat.api.send("Chào"));
+    act(() => chat.api.reset());
+    act(() => chat.api.send("Câu mới"));
+    act(() => reportPartialReply("Muộn"));
+
+    expect(chat.api.partialReply).toBeUndefined();
+    chat.unmount();
+});
+
 it("drops the answer of a request that was in flight when reset ran", async () => {
     const pendingAnswer = deferred();
     mockedAskChat.mockReturnValueOnce(pendingAnswer.promise);
@@ -158,7 +214,12 @@ it("retries an earlier error by moving it to the end with the right history", as
 
     await act(async () => chat.api.retry(firstErrorId));
 
-    expect(mockedAskChat).toHaveBeenLastCalledWith("một", [], []);
+    expect(mockedAskChat).toHaveBeenLastCalledWith(
+        "một",
+        [],
+        [],
+        expect.any(Function),
+    );
     expect(
         chat.api.messages.map((message) =>
             message.role === "error"
@@ -274,6 +335,7 @@ it("send passes the current card states", async () => {
             },
         ],
         [{ number: 1, status: "dismissed" }],
+        expect.any(Function),
     );
     chat.unmount();
 });

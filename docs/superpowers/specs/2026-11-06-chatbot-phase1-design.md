@@ -33,6 +33,7 @@ Chi phí là yếu tố quyết định: dùng **model giá rẻ của Trung Qu�
 - Đọc thông báo, giọng nói, ảnh hoá đơn.
 - Lưu lịch sử chat lên server. **[Claude]**
 - Streaming (chữ hiện dần). **[Claude]** Lý do: streaming qua `fetch` trong React Native / Expo Go phức tạp; trả lời một lần là đủ cho câu trả lời ngắn.
+  *(Cập nhật 2026-12-13, theo yêu cầu của chủ app: **đã làm streaming**. Câu trả lời giờ dài hơn (có phần "Gợi ý:") nên chờ trọn câu thấy lâu. App gọi function bằng `fetch` của `expo/fetch` (đọc được luồng trong Expo Go) với `stream: true`; function trả `text/event-stream` gồm các sự kiện `delta`, `restart`, `done`, `error`. Dòng "Đang trả lời…" vẫn hiện cho tới khi có chữ đầu tiên, sau đó chữ hiện dần trong bong bóng. Thẻ ghi khoản vẫn hiện một lần khi câu trả lời xong. Request không có `stream` vẫn nhận JSON như cũ.)*
 - Tư vấn tài chính, đầu tư, ngân sách.
   *(Cập nhật 2026-12-13, theo yêu cầu của chủ app: chatbot được **nhận xét và gợi ý về chi tiêu** dựa trên chính số liệu thu chi của người dùng. Tư vấn đầu tư, vay mượn, bảo hiểm vẫn từ chối. Xem ghi chú cuối §5.6.)*
 

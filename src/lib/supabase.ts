@@ -14,6 +14,9 @@ if (!url || !key) {
     );
 }
 
+export const supabaseKey = key;
+export const chatFunctionUrl = `${url}/functions/v1/chat`;
+
 export const supabase = createClient<Database>(url, key, {
     auth: {
         storage: AsyncStorage,

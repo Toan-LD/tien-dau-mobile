@@ -22,8 +22,16 @@ const PENDING_ITEM_ID = "pending";
 type ListItem = ChatMessage | { id: typeof PENDING_ITEM_ID; role: "pending" };
 
 export default function AskScreen() {
-    const { messages, pending, send, retry, reset, saveDraft, dismissDraft } =
-        useChat();
+    const {
+        messages,
+        pending,
+        partialReply,
+        send,
+        retry,
+        reset,
+        saveDraft,
+        dismissDraft,
+    } = useChat();
     const toast = useToast();
 
     const handleSave = async (messageId: string) => {
@@ -35,10 +43,12 @@ export default function AskScreen() {
 
     const items = useMemo<ListItem[]>(() => {
         const newestFirst: ListItem[] = [...messages].reverse();
-        return pending
-            ? [{ id: PENDING_ITEM_ID, role: "pending" }, ...newestFirst]
-            : newestFirst;
-    }, [messages, pending]);
+        if (!pending) return newestFirst;
+        const answering: ListItem = partialReply
+            ? { ...partialReply, role: "assistant" }
+            : { id: PENDING_ITEM_ID, role: "pending" };
+        return [answering, ...newestFirst];
+    }, [messages, pending, partialReply]);
 
     return (
         <SafeAreaView edges={["top"]} style={styles.container}>

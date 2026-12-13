@@ -30,8 +30,29 @@ export type HandlerDependencies = {
     timeoutMilliseconds: number;
 };
 
-type ChatInput = { question: string; history: ChatTurn[]; cards: CardState[] };
+type ChatInput = {
+    question: string;
+    history: ChatTurn[];
+    cards: CardState[];
+    stream: boolean;
+};
 type ChatAnswer = { reply: string; drafts: ProposedDraft[] };
+
+export type StreamEvent =
+    | { type: "delta"; text: string }
+    | { type: "restart" }
+    | {
+          type: "done";
+          reply: string;
+          drafts: ProposedDraft[];
+          remaining: number;
+      }
+    | { type: "error"; error: "timeout" | "server_error" };
+
+type TextListener = {
+    onTextDelta(text: string): void;
+    onTextDiscarded(): void;
+};
 
 function jsonResponse(status: number, body: unknown): Response {
     return new Response(JSON.stringify(body), {
@@ -101,7 +122,43 @@ async function readInput(request: Request): Promise<ChatInput | null> {
     }
     const cards = parseCards(body.cards);
     if (!cards) return null;
-    return { question, history: history.slice(-MAX_HISTORY_TURNS), cards };
+    return {
+        question,
+        history: history.slice(-MAX_HISTORY_TURNS),
+        cards,
+        stream: body.stream === true,
+    };
+}
+
+function eventStreamResponse(
+    produce: (send: (event: StreamEvent) => void) => Promise<void>,
+    onCancel: () => void,
+): Response {
+    const encoder = new TextEncoder();
+    let open = true;
+    const body = new ReadableStream<Uint8Array>({
+        async start(streamController) {
+            await produce((event) => {
+                if (!open) return;
+                streamController.enqueue(
+                    encoder.encode(`data: ${JSON.stringify(event)}\n\n`),
+                );
+            });
+            if (open) streamController.close();
+            open = false;
+        },
+        cancel() {
+            open = false;
+            onCancel();
+        },
+    });
+    return new Response(body, {
+        status: 200,
+        headers: {
+            "Content-Type": "text/event-stream",
+            "Cache-Control": "no-cache",
+        },
+    });
 }
 
 function describeError(error: unknown): string {
@@ -121,6 +178,7 @@ export function createHandler(
         categories: CategoryRef[],
         input: ChatInput,
         signal: AbortSignal,
+        listener?: TextListener,
     ): Promise<ChatAnswer> {
         const today = vietnamToday(dependencies.now());
         const drafts: ProposedDraft[] = [];
@@ -140,14 +198,79 @@ export function createHandler(
             runTool: (name, argumentsJson) =>
                 runTool(name, argumentsJson, toolContext),
             replyAfterTools: replyForDraftsOnly,
+            onTextDelta: listener?.onTextDelta,
+            onTextDiscarded: listener?.onTextDiscarded,
             signal,
         });
         return { reply, drafts: reply === GIVE_UP_REPLY ? [] : drafts };
     }
 
+    async function answerInTime(
+        user: AuthenticatedUser,
+        categories: CategoryRef[],
+        input: ChatInput,
+        controller: AbortController,
+        listener?: TextListener,
+    ): Promise<ChatAnswer> {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const timeout = new Promise<never>((_resolve, reject) => {
+            timer = setTimeout(() => {
+                controller.abort();
+                reject(controller.signal.reason);
+            }, dependencies.timeoutMilliseconds);
+        });
+        try {
+            return await Promise.race([
+                answer(user, categories, input, controller.signal, listener),
+                timeout,
+            ]);
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    function streamAnswer(
+        user: AuthenticatedUser,
+        categories: CategoryRef[],
+        input: ChatInput,
+        remaining: number,
+        controller: AbortController,
+    ): Response {
+        let cancelled = false;
+        return eventStreamResponse(
+            async (send) => {
+                try {
+                    const answered = await answerInTime(
+                        user,
+                        categories,
+                        input,
+                        controller,
+                        {
+                            onTextDelta: (text) =>
+                                send({ type: "delta", text }),
+                            onTextDiscarded: () => send({ type: "restart" }),
+                        },
+                    );
+                    send({ type: "done", ...answered, remaining });
+                } catch (error) {
+                    if (cancelled) return;
+                    if (controller.signal.aborted) {
+                        send({ type: "error", error: "timeout" });
+                        return;
+                    }
+                    console.error("chat failed:", describeError(error));
+                    send({ type: "error", error: "server_error" });
+                }
+            },
+            () => {
+                cancelled = true;
+                controller.abort();
+            },
+        );
+    }
+
     return async (request) => {
         const controller = new AbortController();
-        let timer: ReturnType<typeof setTimeout> | undefined;
         try {
             const user = await dependencies.authenticate(request);
             if (!user) return jsonResponse(401, { error: "unauthorized" });
@@ -163,16 +286,21 @@ export function createHandler(
                 return jsonResponse(429, { error: "quota_exceeded" });
             }
 
-            const timeout = new Promise<never>((_resolve, reject) => {
-                timer = setTimeout(() => {
-                    controller.abort();
-                    reject(controller.signal.reason);
-                }, dependencies.timeoutMilliseconds);
-            });
-            const answered = await Promise.race([
-                answer(user, categories, input, controller.signal),
-                timeout,
-            ]);
+            if (input.stream) {
+                return streamAnswer(
+                    user,
+                    categories,
+                    input,
+                    remaining,
+                    controller,
+                );
+            }
+            const answered = await answerInTime(
+                user,
+                categories,
+                input,
+                controller,
+            );
             return jsonResponse(200, { ...answered, remaining });
         } catch (error) {
             if (controller.signal.aborted) {
@@ -180,8 +308,6 @@ export function createHandler(
             }
             console.error("chat failed:", describeError(error));
             return jsonResponse(500, { error: "server_error" });
-        } finally {
-            clearTimeout(timer);
         }
     };
 }

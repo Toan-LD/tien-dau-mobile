@@ -86,7 +86,12 @@ export const fakeSupabase = {
         getSession: () =>
             Promise.resolve({
                 data: {
-                    session: fake.userId ? { user: { id: fake.userId } } : null,
+                    session: fake.userId
+                        ? {
+                              user: { id: fake.userId },
+                              access_token: "access-token",
+                          }
+                        : null,
                 },
                 error: null,
             }),

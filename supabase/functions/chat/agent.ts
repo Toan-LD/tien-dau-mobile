@@ -13,6 +13,7 @@ export interface ChatModel {
         messages: ChatCompletionMessageParam[],
         tools: ChatCompletionTool[],
         signal: AbortSignal,
+        onTextDelta?: (text: string) => void,
     ): Promise<ChatCompletionMessage>;
 }
 
@@ -28,6 +29,8 @@ export type RunAgentOptions = {
     question: string;
     runTool(name: string, argumentsJson: string): Promise<string>;
     replyAfterTools?(results: ToolResult[]): string | null;
+    onTextDelta?(text: string): void;
+    onTextDiscarded?(): void;
     signal: AbortSignal;
 };
 
@@ -39,16 +42,23 @@ export async function runAgent(options: RunAgentOptions): Promise<string> {
     ];
 
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+        let roundWroteText = false;
         const reply = await options.model.complete(
             messages,
             TOOL_DEFINITIONS,
             options.signal,
+            options.onTextDelta &&
+                ((text) => {
+                    roundWroteText = true;
+                    options.onTextDelta?.(text);
+                }),
         );
         const toolCalls = reply.tool_calls ?? [];
         if (toolCalls.length === 0) {
             const answer = reply.content?.trim();
             return answer ? answer : GIVE_UP_REPLY;
         }
+        if (roundWroteText) options.onTextDiscarded?.();
         if (round === MAX_TOOL_ROUNDS) break;
 
         messages.push(reply);

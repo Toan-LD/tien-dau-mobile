@@ -14,6 +14,7 @@ import {
     historyForRetry,
     initialChatState,
     type ChatMessage,
+    type PartialReply,
 } from "@/lib/chat-state";
 import { createTransaction, validateDraft } from "@/lib/transactions";
 
@@ -22,6 +23,7 @@ export type SaveResult = "saved" | "failed" | "ignored";
 type ChatContextValue = {
     messages: ChatMessage[];
     pending: boolean;
+    partialReply: PartialReply | undefined;
     send: (text: string) => void;
     retry: (errorId: string) => void;
     reset: () => void;
@@ -44,16 +46,21 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
     const ask = async (question: string, history: ChatTurn[]) => {
         const generation = conversationGeneration.current;
+        const replyId = nextId();
         const result = await askChat(
             question,
             history,
             cardsFor(state.messages),
+            (text) => {
+                if (generation !== conversationGeneration.current) return;
+                dispatch({ type: "replyProgress", id: replyId, text });
+            },
         );
         if (generation !== conversationGeneration.current) return;
         if (result.ok) {
             dispatch({
                 type: "reply",
-                id: nextId(),
+                id: replyId,
                 text: result.reply,
                 drafts: result.drafts.map((draft) => ({ id: nextId(), draft })),
             });
@@ -133,6 +140,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             value={{
                 messages: state.messages,
                 pending: state.pending,
+                partialReply: state.partialReply,
                 send,
                 retry,
                 reset,

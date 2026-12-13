@@ -179,3 +179,67 @@ Deno.test("GIVE_UP_REPLY đúng nguyên văn", () => {
         "Mình chưa trả lời được câu này, bạn hỏi cụ thể hơn nhé.",
     );
 });
+
+function streamingModel(
+    rounds: { textDeltas: string[]; reply: ChatCompletionMessage }[],
+) {
+    let round = 0;
+    const receivedCallbacks: unknown[] = [];
+    const model: ChatModel = {
+        complete(_messages, _tools, _signal, onTextDelta) {
+            receivedCallbacks.push(onTextDelta);
+            const current = rounds[round];
+            round += 1;
+            for (const text of current.textDeltas) onTextDelta?.(text);
+            return Promise.resolve(current.reply);
+        },
+    };
+    return { model, receivedCallbacks };
+}
+
+Deno.test("chuyển từng đoạn chữ của câu trả lời cho onTextDelta", async () => {
+    const { model } = streamingModel([
+        { textDeltas: ["Xin ", "chào"], reply: textReply("Xin chào") },
+    ]);
+    const events: string[] = [];
+
+    const answer = await runAgent({
+        ...baseOptions(model),
+        onTextDelta: (text) => events.push(`chữ:${text}`),
+        onTextDiscarded: () => events.push("bỏ"),
+    });
+
+    assertEquals(answer, "Xin chào");
+    assertEquals(events, ["chữ:Xin ", "chữ:chào"]);
+});
+
+Deno.test(
+    "chữ viết ra trước khi gọi công cụ bị bỏ trước khi lượt sau bắt đầu",
+    async () => {
+        const { model } = streamingModel([
+            { textDeltas: ["Để mình xem"], reply: toolReply("a") },
+            { textDeltas: [], reply: toolReply("b") },
+            { textDeltas: ["Bạn chi 0 đ."], reply: textReply("Bạn chi 0 đ.") },
+        ]);
+        const events: string[] = [];
+
+        const answer = await runAgent({
+            ...baseOptions(model),
+            onTextDelta: (text) => events.push(`chữ:${text}`),
+            onTextDiscarded: () => events.push("bỏ"),
+        });
+
+        assertEquals(answer, "Bạn chi 0 đ.");
+        assertEquals(events, ["chữ:Để mình xem", "bỏ", "chữ:Bạn chi 0 đ."]);
+    },
+);
+
+Deno.test("không có onTextDelta thì gọi model theo kiểu thường", async () => {
+    const { model, receivedCallbacks } = streamingModel([
+        { textDeltas: [], reply: textReply("Xin chào") },
+    ]);
+
+    await runAgent(baseOptions(model));
+
+    assertEquals(receivedCallbacks, [undefined]);
+});

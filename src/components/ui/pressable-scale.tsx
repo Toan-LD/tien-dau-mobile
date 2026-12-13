@@ -41,15 +41,15 @@ export function PressableScale({
         transform: [{ scale: scale.get() }],
     }));
 
-    const handlePressIn = (e: GestureResponderEvent) => {
+    const handlePressIn = (event: GestureResponderEvent) => {
         scale.set(withTiming(scaleTo, PRESS_IN));
         setPressed(true);
-        onPressIn?.(e);
+        onPressIn?.(event);
     };
-    const handlePressOut = (e: GestureResponderEvent) => {
+    const handlePressOut = (event: GestureResponderEvent) => {
         scale.set(withSpring(1, RELEASE));
         setPressed(false);
-        onPressOut?.(e);
+        onPressOut?.(event);
     };
 
     return (

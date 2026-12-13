@@ -1,8 +1,3 @@
-export function redirectSystemPath({
-    path,
-}: {
-    path: string;
-    initial: boolean;
-}) {
+export function redirectSystemPath({ path }: { path: string }) {
     return path.includes("auth/callback") ? "/" : path;
 }

@@ -11,10 +11,8 @@
         "@tanstack/react-query": "^5.106.1",
         "expo": "~58.0.23",
         "expo-constants": "~58.0.15",
-        "expo-device": "~58.0.5",
         "expo-font": "~58.0.11",
         "expo-glass-effect": "~58.0.5",
-        "expo-image": "~58.0.18",
         "expo-linking": "~58.0.16",
         "expo-router": "~58.0.30",
         "expo-splash-screen": "~58.0.13",
@@ -53,7 +51,6 @@
     "scripts": {
         "start": "expo start",
         "start:phone": "REACT_NATIVE_PACKAGER_HOSTNAME=$(hostname -I | awk '{print $1}').sslip.io expo start",
-        "reset-project": "node ./scripts/reset-project.js",
         "android": "expo run:android",
         "ios": "expo run:ios",
         "web": "expo start --web",
@@ -71,6 +68,9 @@
     "jest": {
         "preset": "jest-expo",
         "globalSetup": "./jest.global-setup.js",
+        "setupFilesAfterEnv": [
+            "./jest.setup.ts"
+        ],
         "testPathIgnorePatterns": [
             "/node_modules/",
             "/supabase/"

@@ -5,37 +5,21 @@ import {
     askChat,
     cleanReply,
     parseDrafts,
-    type ChatDraft,
 } from "@/lib/chat";
+import { breakfastDraft as draft } from "@/test-utils/fixtures";
 import { fake } from "@/test-utils/supabase-mock";
 
 jest.mock("expo/fetch", () => ({ fetch: jest.fn() }));
-jest.mock("@/lib/supabase", () => ({
-    supabase: jest.requireActual("@/test-utils/supabase-mock").fakeSupabase,
-    chatFunctionUrl: "https://project.test/functions/v1/chat",
-    supabaseKey: "publishable-key",
-}));
 
 const mockedFetch = fetch as unknown as jest.Mock;
 
-beforeEach(() => {
-    fake.reset();
-    mockedFetch.mockReset();
-});
+beforeEach(() => mockedFetch.mockReset());
 
-const draft: ChatDraft = {
-    type: "expense",
-    amount: 30000,
-    categoryId: "category-food",
-    categoryName: "Ăn uống",
-    date: "2026-11-06",
-    note: "ăn sáng",
-    replaces: null,
-};
-
-function streamResponse(chunks: string[]) {
+function streamResponse(chunks: (string | Uint8Array)[]) {
     const encoder = new TextEncoder();
-    const remaining = chunks.map((chunk) => encoder.encode(chunk));
+    const remaining = chunks.map((chunk) =>
+        typeof chunk === "string" ? encoder.encode(chunk) : chunk,
+    );
     return {
         ok: true,
         status: 200,
@@ -150,43 +134,12 @@ describe("askChat", () => {
         const bytes = new TextEncoder().encode(
             event({ type: "done", reply: "Tiền Đâu", remaining: 1 }),
         );
-        const response = streamResponse([]);
-        const parts = [bytes.slice(0, 30), bytes.slice(30)];
-        response.body.getReader = () => ({
-            read: () =>
-                Promise.resolve(
-                    parts.length > 0
-                        ? { done: false, value: parts.shift() }
-                        : { done: true, value: undefined },
-                ),
-        });
-        mockedFetch.mockResolvedValueOnce(response);
+        mockedFetch.mockResolvedValueOnce(
+            streamResponse([bytes.slice(0, 30), bytes.slice(30)]),
+        );
 
         expect(await askChat("Chào", [], [])).toMatchObject({
             reply: "Tiền Đâu",
-        });
-    });
-
-    it("maps a server error event to server", async () => {
-        mockedFetch.mockResolvedValueOnce(
-            streamResponse([
-                event({ type: "delta", text: "Tháng này" }),
-                event({ type: "error", error: "timeout" }),
-            ]),
-        );
-        expect(await askChat("câu hỏi", [], [])).toEqual({
-            ok: false,
-            kind: "server",
-        });
-    });
-
-    it("maps a stream that ends without an answer to network", async () => {
-        mockedFetch.mockResolvedValueOnce(
-            streamResponse([event({ type: "delta", text: "Tháng này" })]),
-        );
-        expect(await askChat("câu hỏi", [], [])).toEqual({
-            ok: false,
-            kind: "network",
         });
     });
 
@@ -272,13 +225,28 @@ describe("askChat", () => {
         }
     });
 
+    const partialEvent = event({ type: "delta", text: "Tháng này" });
     it.each([
-        [429, "quota"],
-        [500, "server"],
-        [504, "server"],
-        [401, "server"],
-    ])("maps HTTP %i to %s", async (status, kind) => {
-        mockedFetch.mockResolvedValueOnce(jsonResponse(status, {}));
+        [
+            "a server error event",
+            () =>
+                streamResponse([
+                    partialEvent,
+                    event({ type: "error", error: "timeout" }),
+                ]),
+            "server",
+        ],
+        [
+            "a stream that ends without an answer",
+            () => streamResponse([partialEvent]),
+            "network",
+        ],
+        ["HTTP 429", () => jsonResponse(429, {}), "quota"],
+        ["HTTP 500", () => jsonResponse(500, {}), "server"],
+        ["HTTP 504", () => jsonResponse(504, {}), "server"],
+        ["HTTP 401", () => jsonResponse(401, {}), "server"],
+    ])("maps %s to %s", async (_name, response, kind) => {
+        mockedFetch.mockResolvedValueOnce(response());
         expect(await askChat("câu hỏi", [], [])).toEqual({ ok: false, kind });
     });
 

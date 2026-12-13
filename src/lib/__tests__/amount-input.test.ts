@@ -7,9 +7,9 @@ import {
 
 type Digit = Extract<AmountAction, { type: "digit" }>["digit"];
 
-const typed = (...ds: Digit[]) =>
-    ds.reduce(
-        (s, d) => amountReducer(s, { type: "digit", digit: d }),
+const typed = (...digits: Digit[]) =>
+    digits.reduce(
+        (state, digit) => amountReducer(state, { type: "digit", digit }),
         initialAmount,
     );
 
@@ -36,10 +36,13 @@ describe("amountSuggestions", () => {
     });
 
     it("drops suggestions above the maximum", () => {
-        const s = amountReducer(initialAmount, { type: "set", value: 999 });
-        expect(amountSuggestions({ ...s, suggestionPicked: false })).toEqual([
-            999000, 9990000, 99900000,
-        ]);
+        const preloaded = amountReducer(initialAmount, {
+            type: "set",
+            value: 999,
+        });
+        expect(
+            amountSuggestions({ ...preloaded, suggestionPicked: false }),
+        ).toEqual([999000, 9990000, 99900000]);
     });
 });
 

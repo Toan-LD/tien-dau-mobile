@@ -3,6 +3,7 @@ import {
     formatDayTitle,
     formatMonthTitle,
     monthRange,
+    parseLocalDate,
     toLocalDateString,
 } from "@/lib/dates";
 import type { Transaction } from "@/lib/transactions";
@@ -10,20 +11,15 @@ import type { Transaction } from "@/lib/transactions";
 export type PeriodMode = "day" | "week" | "month";
 export type Period = { start: string; end: string };
 
-function parse(date: string): Date {
-    const [y, m, d] = date.split("-").map(Number);
-    return new Date(y, m - 1, d);
-}
-
 export function periodOf(mode: PeriodMode, anchor: string): Period {
     if (mode === "day") return { start: anchor, end: anchor };
     if (mode === "week") {
-        const fromMonday = (parse(anchor).getDay() + 6) % 7;
+        const fromMonday = (parseLocalDate(anchor).getDay() + 6) % 7;
         const start = addDays(anchor, -fromMonday);
         return { start, end: addDays(start, 6) };
     }
-    const [y, m] = anchor.split("-").map(Number);
-    return monthRange(y, m);
+    const [year, month] = anchor.split("-").map(Number);
+    return monthRange(year, month);
 }
 
 export function shiftAnchor(
@@ -33,9 +29,9 @@ export function shiftAnchor(
 ): string {
     if (mode === "day") return addDays(anchor, delta);
     if (mode === "week") return addDays(anchor, 7 * delta);
-    const d = parse(anchor);
+    const date = parseLocalDate(anchor);
     return toLocalDateString(
-        new Date(d.getFullYear(), d.getMonth() + delta, 1),
+        new Date(date.getFullYear(), date.getMonth() + delta, 1),
     );
 }
 
@@ -54,16 +50,17 @@ const WEEKDAYS = [
 ];
 
 function shortDate(date: string, today: string): string {
-    const [y, m, d] = date.split("-");
-    const sameYear = y === today.slice(0, 4);
-    return sameYear ? `${d}/${m}` : `${d}/${m}/${y}`;
+    const [year, month, day] = date.split("-");
+    return year === today.slice(0, 4)
+        ? `${day}/${month}`
+        : `${day}/${month}/${year}`;
 }
 
 export function formatWeekday(date: string, today: string): string {
     if (date === today || date === addDays(today, -1)) {
         return formatDayTitle(date, today);
     }
-    return `${WEEKDAYS[parse(date).getDay()]}, ${shortDate(date, today)}`;
+    return `${WEEKDAYS[parseLocalDate(date).getDay()]}, ${shortDate(date, today)}`;
 }
 
 export function formatPeriodTitle(
@@ -73,14 +70,14 @@ export function formatPeriodTitle(
 ): string {
     if (mode === "day") return formatDayTitle(period.start, today);
     if (mode === "month") {
-        const [y, m] = period.start.split("-").map(Number);
-        return formatMonthTitle(y, m);
+        const [year, month] = period.start.split("-").map(Number);
+        return formatMonthTitle(year, month);
     }
-    const thisWeek = periodOf("week", today);
-    const [sd, sm] = period.start.split("-").slice(1).reverse();
-    const range = `${sd}/${sm} – ${shortDate(period.end, today)}`;
-    if (period.start === thisWeek.start) return `Tuần này, ${range}`;
-    if (period.start === addDays(thisWeek.start, -7)) {
+    const thisWeekStart = periodOf("week", today).start;
+    const [, startMonth, startDay] = period.start.split("-");
+    const range = `${startDay}/${startMonth} – ${shortDate(period.end, today)}`;
+    if (period.start === thisWeekStart) return `Tuần này, ${range}`;
+    if (period.start === addDays(thisWeekStart, -7)) {
         return `Tuần trước, ${range}`;
     }
     return range;
@@ -94,20 +91,18 @@ export type DayGroup = {
 };
 
 export function groupByDay(list: Transaction[]): DayGroup[] {
-    const groups: DayGroup[] = [];
     const byDate = new Map<string, DayGroup>();
     for (const tx of list) {
         let group = byDate.get(tx.date);
         if (!group) {
             group = { date: tx.date, expense: 0, income: 0, items: [] };
             byDate.set(tx.date, group);
-            groups.push(group);
         }
         group.items.push(tx);
         if (tx.type === "income") group.income += tx.amount;
         else group.expense += tx.amount;
     }
-    return groups;
+    return [...byDate.values()];
 }
 
 export const NO_CATEGORY = "none";

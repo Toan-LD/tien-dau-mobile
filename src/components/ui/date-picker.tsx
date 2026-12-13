@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
+import { PeriodNav } from "@/components/ui/period-nav";
 import { PressableScale } from "@/components/ui/pressable-scale";
 import { Colors, Spacing } from "@/constants/theme";
 import { monthGrid, shiftMonth, yearMonthOf } from "@/lib/calendar";
@@ -14,19 +14,11 @@ const WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 type Props = {
     visible: boolean;
     value: string;
-    // Latest day that can be picked (today).
-    max: string;
     onSelect(date: string): void;
     onClose(): void;
 };
 
-export function DayPicker({
-    visible,
-    value,
-    max,
-    onSelect,
-    onClose,
-}: Readonly<Props>) {
+function DayPicker({ visible, value, onSelect, onClose }: Readonly<Props>) {
     const [draft, setDraft] = useState(value);
     const [shown, setShown] = useState(() => yearMonthOf(value));
     // Each time it opens, start from the day being viewed.
@@ -39,34 +31,29 @@ export function DayPicker({
         }
     }
 
-    const maxMonth = yearMonthOf(max);
-    const atMaxMonth =
-        shown.year > maxMonth.year ||
-        (shown.year === maxMonth.year && shown.month >= maxMonth.month);
     const today = todayLocal();
+    const todayMonth = yearMonthOf(today);
+    const atMaxMonth =
+        shown.year > todayMonth.year ||
+        (shown.year === todayMonth.year && shown.month >= todayMonth.month);
 
     return (
         <BottomSheet visible={visible} onClose={onClose} title="Chọn ngày">
-            <View style={styles.monthRow}>
-                <IconButton
-                    name="chevron-back-outline"
-                    onPress={() => setShown((m) => shiftMonth(m, -1))}
-                    accessibilityLabel="Tháng trước"
-                />
-                <Text style={styles.month}>
-                    {formatMonthTitle(shown.year, shown.month)}
-                </Text>
-                <IconButton
-                    name="chevron-forward-outline"
-                    onPress={() => setShown((m) => shiftMonth(m, 1))}
-                    disabled={atMaxMonth}
-                    accessibilityLabel="Tháng sau"
-                />
-            </View>
+            <PeriodNav
+                spread
+                style={styles.header}
+                titleStyle={styles.headerTitle}
+                title={formatMonthTitle(shown.year, shown.month)}
+                onPrev={() => setShown((month) => shiftMonth(month, -1))}
+                onNext={() => setShown((month) => shiftMonth(month, 1))}
+                nextDisabled={atMaxMonth}
+                prevLabel="Tháng trước"
+                nextLabel="Tháng sau"
+            />
             <View style={styles.row}>
-                {WEEKDAYS.map((w) => (
-                    <Text key={w} style={styles.weekday}>
-                        {w}
+                {WEEKDAYS.map((weekday) => (
+                    <Text key={weekday} style={styles.weekday}>
+                        {weekday}
                     </Text>
                 ))}
             </View>
@@ -79,7 +66,7 @@ export function DayPicker({
                                 day={date}
                                 selected={date === draft}
                                 isToday={date === today}
-                                disabled={date > max}
+                                disabled={date > today}
                                 onPress={setDraft}
                             />
                         ) : (
@@ -112,13 +99,13 @@ function DayCell({
     disabled,
     onPress,
 }: Readonly<CellProps>) {
-    const [y, m, d] = day.split("-");
+    const [year, month, dayOfMonth] = day.split("-");
     return (
         <PressableScale
             onPress={() => onPress(day)}
             disabled={disabled}
             accessibilityRole="button"
-            accessibilityLabel={`Ngày ${d}/${m}/${y}`}
+            accessibilityLabel={`Ngày ${dayOfMonth}/${month}/${year}`}
             accessibilityState={{ selected, disabled }}
             scaleTo={0.9}
             style={styles.cell}
@@ -132,7 +119,7 @@ function DayCell({
                         selected && styles.daySelected,
                     ]}
                 >
-                    {Number(d)}
+                    {Number(dayOfMonth)}
                 </Text>
                 {isToday && (
                     <View
@@ -154,7 +141,6 @@ export function useDatePicker(date: string, onChange: (date: string) => void) {
         <DayPicker
             visible={visible}
             value={date}
-            max={todayLocal()}
             onSelect={(picked) => {
                 setVisible(false);
                 if (picked !== date) onChange(picked);
@@ -169,14 +155,8 @@ export function useDatePicker(date: string, onChange: (date: string) => void) {
 const CIRCLE = 38;
 
 const styles = StyleSheet.create({
-    monthRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        paddingHorizontal: Spacing.two,
-        marginBottom: Spacing.three,
-    },
-    month: { fontSize: 16, fontWeight: "600", color: Colors.text },
+    header: { paddingHorizontal: Spacing.two, marginBottom: Spacing.three },
+    headerTitle: { fontSize: 16 },
     row: { flexDirection: "row" },
     weekday: {
         flex: 1,

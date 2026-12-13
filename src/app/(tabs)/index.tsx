@@ -13,7 +13,7 @@ export default function RecordScreen() {
         <SafeAreaView edges={["top"]} style={styles.container}>
             <EntryForm
                 resetAfterSubmit
-                onSubmit={(d) => createTransaction(d).then(() => {})}
+                onSubmit={(draft) => createTransaction(draft).then(() => {})}
             />
         </SafeAreaView>
     );

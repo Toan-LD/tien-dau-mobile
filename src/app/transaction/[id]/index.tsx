@@ -24,10 +24,10 @@ export default function TransactionDetailScreen() {
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const today = useToday();
-    const tx = useTransaction(id);
+    const transaction = useTransaction(id);
     const deleteTransaction = useDeleteTransaction();
 
-    if (!tx) {
+    if (!transaction) {
         return (
             <View style={styles.loading}>
                 <ActivityIndicator color={Colors.icon} />
@@ -35,20 +35,20 @@ export default function TransactionDetailScreen() {
         );
     }
 
-    const isExpense = tx.type === "expense";
-    const categoryName = tx.category?.name ?? "Không phân loại";
+    const isExpense = transaction.type === "expense";
+    const categoryName = transaction.category?.name ?? "Không phân loại";
 
     const confirmDelete = () => {
         Alert.alert(
             "Xoá khoản này?",
-            `${categoryName} · ${formatVND(tx.amount)}`,
+            `${categoryName} · ${formatVND(transaction.amount)}`,
             [
                 { text: "Huỷ", style: "cancel" },
                 {
                     text: "Xoá",
                     style: "destructive",
                     onPress: () => {
-                        deleteTransaction(tx);
+                        deleteTransaction(transaction);
                         router.back();
                     },
                 },
@@ -64,14 +64,14 @@ export default function TransactionDetailScreen() {
                 </Text>
                 <Text style={styles.amount}>
                     {isExpense ? "−" : "+"}
-                    {formatVND(tx.amount)}
+                    {formatVND(transaction.amount)}
                 </Text>
 
                 <View style={styles.card}>
                     <DetailRow label="Mục" icon="pricetag-outline">
                         <View style={styles.category}>
                             <CategoryIcon
-                                iconKey={tx.category?.icon}
+                                iconKey={transaction.category?.icon}
                                 size={18}
                             />
                             <Text style={styles.value} numberOfLines={1}>
@@ -81,17 +81,22 @@ export default function TransactionDetailScreen() {
                     </DetailRow>
                     <DetailRow label="Ngày" icon="calendar-outline">
                         <Text style={styles.value}>
-                            {formatDayTitle(tx.date, today)}
+                            {formatDayTitle(transaction.date, today)}
                         </Text>
                     </DetailRow>
                     <DetailRow label="Mô tả" icon="create-outline">
-                        <Text style={[styles.value, !tx.note && styles.muted]}>
-                            {tx.note || "Không có mô tả"}
+                        <Text
+                            style={[
+                                styles.value,
+                                !transaction.note && styles.muted,
+                            ]}
+                        >
+                            {transaction.note || "Không có mô tả"}
                         </Text>
                     </DetailRow>
                     <DetailRow label="Ghi lúc" icon="time-outline" last>
                         <Text style={styles.value}>
-                            {formatTime(tx.createdAt)}
+                            {formatTime(transaction.createdAt)}
                         </Text>
                     </DetailRow>
                 </View>
@@ -116,7 +121,7 @@ export default function TransactionDetailScreen() {
                     onPress={() =>
                         router.push({
                             pathname: "/transaction/[id]/edit",
-                            params: { id: tx.id },
+                            params: { id: transaction.id },
                         })
                     }
                     style={styles.action}
@@ -133,16 +138,14 @@ function DetailRow({
     children,
 }: Readonly<{
     label: string;
-    icon?: ComponentProps<typeof Ionicons>["name"];
+    icon: ComponentProps<typeof Ionicons>["name"];
     last?: boolean;
     children: React.ReactNode;
 }>) {
     return (
         <View style={[styles.row, !last && styles.rowDivider]}>
             <View style={styles.rowLabel}>
-                {icon && (
-                    <Ionicons name={icon} size={16} color={Colors.textMuted} />
-                )}
+                <Ionicons name={icon} size={16} color={Colors.textMuted} />
                 <Text style={styles.label}>{label}</Text>
             </View>
             <View style={styles.rowValue}>{children}</View>

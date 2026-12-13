@@ -42,22 +42,17 @@ export default function CategoriesScreen() {
             toast.show({ message: "Không tải được danh sách mục" });
     }, [query.error, toast]);
 
-    const reload = () =>
-        queryClient.invalidateQueries({ queryKey: ["categories", type] });
+    const closeSheet = () =>
+        setSheet((current) => ({ ...current, open: false }));
 
-    const changeType = (next: TxType) => {
-        if (next === type) return;
-        setType(next);
-    };
-
-    const remove = async (c: Category) => {
+    const remove = async (category: Category) => {
         try {
-            await deleteCategory(c.id);
-            setCachedCategories(queryClient, c.type, (list) =>
-                list.filter((x) => x.id !== c.id),
+            await deleteCategory(category.id);
+            setCachedCategories(queryClient, category.type, (list) =>
+                list.filter((existing) => existing.id !== category.id),
             );
             void queryClient.invalidateQueries({ queryKey: ["transactions"] });
-            toast.show({ message: `Đã xoá mục "${c.name}"` });
+            toast.show({ message: `Đã xoá mục "${category.name}"` });
         } catch {
             toast.show({ message: "Không xoá được, thử lại nhé" });
         }
@@ -67,37 +62,36 @@ export default function CategoriesScreen() {
     const reorder = (ids: string[]) => {
         if (!categories) return;
         const next = reorderCategories(categories, ids);
-        const before = categories;
         void queryClient.cancelQueries({ queryKey: ["categories", type] });
         setCachedCategories(queryClient, type, () => next);
         saving.current = saving.current
-            .then(() => saveCategoryOrder(before, next))
+            .then(() => saveCategoryOrder(categories, next))
             .catch(() => {
                 toast.show({ message: "Không lưu được thứ tự, thử lại nhé" });
-                void reload();
+                void queryClient.invalidateQueries({
+                    queryKey: ["categories", type],
+                });
             });
     };
 
-    const confirmDelete = (c: Category) => {
+    const confirmDelete = (category: Category) => {
         Alert.alert(
-            `Xoá mục "${c.name}"?`,
+            `Xoá mục "${category.name}"?`,
             'Các khoản đã ghi trong mục này vẫn còn, và sẽ hiện là "Không phân loại".',
             [
                 { text: "Huỷ", style: "cancel" },
                 {
                     text: "Xoá",
                     style: "destructive",
-                    onPress: () => remove(c),
+                    onPress: () => remove(category),
                 },
             ],
         );
     };
 
-    const nextSortOrder = nextCategorySortOrder(categories ?? []);
-
     return (
         <SafeAreaView edges={["bottom"]} style={styles.container}>
-            <TypeToggle type={type} onChange={changeType} />
+            <TypeToggle type={type} onChange={setType} />
             <View style={styles.listArea}>
                 {categories !== null && categories.length === 0 ? (
                     <Text style={styles.empty}>Chưa có mục nào</Text>
@@ -106,7 +100,9 @@ export default function CategoriesScreen() {
                         items={categories ?? []}
                         onReorder={reorder}
                         onDelete={confirmDelete}
-                        onEdit={(c) => setSheet({ open: true, editing: c })}
+                        onEdit={(category) =>
+                            setSheet({ open: true, editing: category })
+                        }
                         footer={
                             <Text style={styles.hint}>
                                 Nhấn vào một mục để sửa tên hoặc biểu tượng.
@@ -132,25 +128,27 @@ export default function CategoriesScreen() {
             <CategorySheet
                 visible={sheet.open}
                 type={type}
-                nextSortOrder={nextSortOrder}
+                nextSortOrder={nextCategorySortOrder(categories ?? [])}
                 editing={sheet.editing}
-                onClose={() => setSheet((s) => ({ ...s, open: false }))}
-                onSaved={(c) => {
+                onClose={closeSheet}
+                onSaved={(saved) => {
                     if (sheet.editing) {
-                        setCachedCategories(queryClient, c.type, (list) =>
-                            list.map((x) => (x.id === c.id ? c : x)),
+                        setCachedCategories(queryClient, saved.type, (list) =>
+                            list.map((existing) =>
+                                existing.id === saved.id ? saved : existing,
+                            ),
                         );
                         void queryClient.invalidateQueries({
                             queryKey: ["transactions"],
                         });
-                        toast.show({ message: `Đã lưu mục "${c.name}"` });
+                        toast.show({ message: `Đã lưu mục "${saved.name}"` });
                     } else {
-                        setCachedCategories(queryClient, c.type, (list) => [
+                        setCachedCategories(queryClient, saved.type, (list) => [
                             ...list,
-                            c,
+                            saved,
                         ]);
                     }
-                    setSheet((s) => ({ ...s, open: false }));
+                    closeSheet();
                 }}
             />
         </SafeAreaView>

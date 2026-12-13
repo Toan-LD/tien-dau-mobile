@@ -34,9 +34,7 @@ function readNumber(text: string): number | null {
     const decimal = /^(\d+)[.,](\d{1,2})$/.exec(text);
     if (decimal) return Number(`${decimal[1]}.${decimal[2]}`);
     const groups = text.split(/[.,\s]/);
-    if (groups.slice(1).some((group) => group.length !== 3)) {
-        return null;
-    }
+    if (groups.slice(1).some((group) => group.length !== 3)) return null;
     return Number(groups.join(""));
 }
 
@@ -48,16 +46,15 @@ export function parseAmount(input: string): AmountResult {
     if (trailingDigits !== undefined && unit === undefined) {
         return invalidAmount(input, "không đọc được");
     }
-    const hasUnit = unit !== undefined;
     const number = readNumber(numberText);
     if (number === null) return invalidAmount(input, "không đọc được");
-    if (!hasUnit && (number < 1000 || !Number.isInteger(number))) {
+    if (unit === undefined && (number < 1000 || !Number.isInteger(number))) {
         return {
             ok: false,
             error: `Số tiền "${input}" mơ hồ: hỏi lại người dùng là ${input}.000 đ hay ${input} đ.`,
         };
     }
-    const multiplier = hasUnit ? UNIT_MULTIPLIERS[unit] : 1;
+    const multiplier = unit === undefined ? 1 : UNIT_MULTIPLIERS[unit];
     const fraction =
         trailingDigits === undefined
             ? 0
@@ -70,13 +67,13 @@ export function parseAmount(input: string): AmountResult {
     return { ok: true, amount };
 }
 
-function groupThousands(whole: number): string {
-    return String(Math.abs(whole)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-}
-
 export function formatVND(amount: number): string {
     const whole = Math.trunc(amount);
-    return `${whole < 0 ? "-" : ""}${groupThousands(whole)} đ`;
+    const grouped = String(Math.abs(whole)).replace(
+        /\B(?=(\d{3})+(?!\d))/g,
+        ".",
+    );
+    return `${whole < 0 ? "-" : ""}${grouped} đ`;
 }
 
 export function toVND(raw: number | string): number {
@@ -91,14 +88,9 @@ export function formatShare(part: number, whole: number): string {
 export function formatChange(before: number, after: number): string {
     const difference = after - before;
     if (difference === 0) return "không đổi";
+    const direction = difference > 0 ? "tăng" : "giảm";
     const amount = formatVND(Math.abs(difference));
-    if (before === 0) {
-        return difference > 0
-            ? `tăng ${amount} (kỳ trước không có)`
-            : `giảm ${amount} (kỳ trước không có)`;
-    }
+    if (before === 0) return `${direction} ${amount} (kỳ trước không có)`;
     const percent = Math.round((difference / before) * 100);
-    return difference > 0
-        ? `tăng ${amount} (+${percent}%)`
-        : `giảm ${amount} (${percent}%)`;
+    return `${direction} ${amount} (${difference > 0 ? "+" : ""}${percent}%)`;
 }

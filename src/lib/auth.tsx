@@ -3,7 +3,7 @@ import { isRunningInExpoGo } from "expo";
 import Constants from "expo-constants";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { Alert } from "react-native";
 
 import { queryClient } from "@/lib/query-client";
@@ -20,10 +20,6 @@ type AuthValue = {
 };
 
 const AuthContext = createContext<AuthValue | null>(null);
-
-function showError(message: string) {
-    Alert.alert("Không đăng nhập được", message);
-}
 
 function authRedirectUrl() {
     const host = Constants.expoConfig?.hostUri;
@@ -64,9 +60,12 @@ async function signInWithGoogle() {
         const { error: exchangeError } =
             await supabase.auth.exchangeCodeForSession(code);
         if (exchangeError) throw exchangeError;
-    } catch (e) {
-        const detail = e instanceof Error ? e.message : String(e);
-        showError(`Kiểm tra kết nối mạng rồi thử lại.\n\nChi tiết: ${detail}`);
+    } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        Alert.alert(
+            "Không đăng nhập được",
+            `Kiểm tra kết nối mạng rồi thử lại.\n\nChi tiết: ${detail}`,
+        );
     }
 }
 
@@ -96,13 +95,12 @@ export function AuthProvider({
         return () => data.subscription.unsubscribe();
     }, []);
 
-    const value = useMemo(
-        () => ({ session, loading, signInWithGoogle, signOut }),
-        [session, loading],
-    );
-
     return (
-        <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+        <AuthContext.Provider
+            value={{ session, loading, signInWithGoogle, signOut }}
+        >
+            {children}
+        </AuthContext.Provider>
     );
 }
 

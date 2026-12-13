@@ -5,20 +5,15 @@ import type { ChatModel, ChatTurn } from "./agent.ts";
 import { GIVE_UP_REPLY, runAgent } from "./agent.ts";
 import { fetchCategories, fetchTransactions } from "./data.ts";
 import { buildSystemPrompt } from "./system-prompt.ts";
-import type { CardState, CardStatus, ProposedDraft } from "./tools.ts";
+import type { CardState, ProposedDraft } from "./tools.ts";
 import { replyForDraftsOnly, runTool } from "./tools.ts";
 
-export const MAX_QUESTION_LENGTH = 500;
-export const MAX_HISTORY_TURNS = 10;
-export const MAX_HISTORY_CONTENT_LENGTH = 2000;
+const MAX_QUESTION_LENGTH = 500;
+const MAX_HISTORY_TURNS = 10;
+const MAX_HISTORY_CONTENT_LENGTH = 2000;
 export const MAX_CARDS = 20;
 
-const CARD_STATUSES = new Set<CardStatus>([
-    "open",
-    "saved",
-    "dismissed",
-    "replaced",
-]);
+const CARD_STATUSES = ["open", "saved", "dismissed", "replaced"];
 
 export type AuthenticatedUser = { userId: string; client: SupabaseClient };
 
@@ -38,15 +33,10 @@ type ChatInput = {
 };
 type ChatAnswer = { reply: string; drafts: ProposedDraft[] };
 
-export type StreamEvent =
+type StreamEvent =
     | { type: "delta"; text: string }
     | { type: "restart" }
-    | {
-          type: "done";
-          reply: string;
-          drafts: ProposedDraft[];
-          remaining: number;
-      }
+    | ({ type: "done"; remaining: number } & ChatAnswer)
     | { type: "error"; error: "timeout" | "server_error" };
 
 type TextListener = {
@@ -79,24 +69,16 @@ function parseCard(value: unknown): CardState | null {
     if (typeof number !== "number" || !Number.isInteger(number) || number < 1) {
         return null;
     }
-    if (!isCardStatus(status)) return null;
-    return { number, status };
+    if (!CARD_STATUSES.includes(status as string)) return null;
+    return { number, status } as CardState;
 }
 
-function isCardStatus(value: unknown): value is CardStatus {
-    return CARD_STATUSES.has(value as CardStatus);
-}
-
-function parseCards(value: unknown): CardState[] | null {
-    if (value === undefined) return [];
-    if (!Array.isArray(value)) return null;
-    const cards: CardState[] = [];
-    for (const entry of value) {
-        const card = parseCard(entry);
-        if (!card) return null;
-        cards.push(card);
-    }
-    return cards.slice(-MAX_CARDS);
+function parseList<Item>(
+    values: unknown[],
+    parseItem: (value: unknown) => Item | null,
+): Item[] | null {
+    const items = values.map(parseItem);
+    return items.includes(null) ? null : (items as Item[]);
 }
 
 async function readInput(request: Request): Promise<ChatInput | null> {
@@ -107,58 +89,22 @@ async function readInput(request: Request): Promise<ChatInput | null> {
     } catch {
         return null;
     }
-    if (!isRecord(body)) return null;
-    if (typeof body.question !== "string") return null;
+    if (!isRecord(body) || typeof body.question !== "string") return null;
     const question = body.question.trim();
     if (question.length === 0 || question.length > MAX_QUESTION_LENGTH) {
         return null;
     }
     if (!Array.isArray(body.history)) return null;
-    const history: ChatTurn[] = [];
-    for (const value of body.history) {
-        const turn = parseTurn(value);
-        if (!turn) return null;
-        history.push(turn);
-    }
-    const cards = parseCards(body.cards);
-    if (!cards) return null;
+    const history = parseList(body.history, parseTurn);
+    if (body.cards !== undefined && !Array.isArray(body.cards)) return null;
+    const cards = parseList(body.cards ?? [], parseCard);
+    if (!history || !cards) return null;
     return {
         question,
         history: history.slice(-MAX_HISTORY_TURNS),
-        cards,
+        cards: cards.slice(-MAX_CARDS),
         stream: body.stream === true,
     };
-}
-
-function eventStreamResponse(
-    produce: (send: (event: StreamEvent) => void) => Promise<void>,
-    onCancel: () => void,
-): Response {
-    const encoder = new TextEncoder();
-    let open = true;
-    const body = new ReadableStream<Uint8Array>({
-        async start(streamController) {
-            await produce((event) => {
-                if (!open) return;
-                streamController.enqueue(
-                    encoder.encode(`data: ${JSON.stringify(event)}\n\n`),
-                );
-            });
-            if (open) streamController.close();
-            open = false;
-        },
-        cancel() {
-            open = false;
-            onCancel();
-        },
-    });
-    return new Response(body, {
-        status: 200,
-        headers: {
-            "Content-Type": "text/event-stream",
-            "Cache-Control": "no-cache",
-        },
-    });
 }
 
 function describeError(error: unknown): string {
@@ -177,7 +123,7 @@ export function createHandler(
         user: AuthenticatedUser,
         categories: CategoryRef[],
         input: ChatInput,
-        signal: AbortSignal,
+        controller: AbortController,
         listener?: TextListener,
     ): Promise<ChatAnswer> {
         const today = vietnamToday(dependencies.now());
@@ -190,28 +136,6 @@ export function createHandler(
             loadTransactions: (start: string, end: string) =>
                 fetchTransactions(user.client, start, end),
         };
-        const reply = await runAgent({
-            model: dependencies.model,
-            system: buildSystemPrompt({ today, categories }),
-            history: input.history,
-            question: input.question,
-            runTool: (name, argumentsJson) =>
-                runTool(name, argumentsJson, toolContext),
-            replyAfterTools: replyForDraftsOnly,
-            onTextDelta: listener?.onTextDelta,
-            onTextDiscarded: listener?.onTextDiscarded,
-            signal,
-        });
-        return { reply, drafts: reply === GIVE_UP_REPLY ? [] : drafts };
-    }
-
-    async function answerInTime(
-        user: AuthenticatedUser,
-        categories: CategoryRef[],
-        input: ChatInput,
-        controller: AbortController,
-        listener?: TextListener,
-    ): Promise<ChatAnswer> {
         let timer: ReturnType<typeof setTimeout> | undefined;
         const timeout = new Promise<never>((_resolve, reject) => {
             timer = setTimeout(() => {
@@ -220,53 +144,71 @@ export function createHandler(
             }, dependencies.timeoutMilliseconds);
         });
         try {
-            return await Promise.race([
-                answer(user, categories, input, controller.signal, listener),
+            const reply = await Promise.race([
+                runAgent({
+                    model: dependencies.model,
+                    system: buildSystemPrompt({ today, categories }),
+                    history: input.history,
+                    question: input.question,
+                    runTool: (name, argumentsJson) =>
+                        runTool(name, argumentsJson, toolContext),
+                    replyAfterTools: replyForDraftsOnly,
+                    onTextDelta: listener?.onTextDelta,
+                    onTextDiscarded: listener?.onTextDiscarded,
+                    signal: controller.signal,
+                }),
                 timeout,
             ]);
+            return { reply, drafts: reply === GIVE_UP_REPLY ? [] : drafts };
         } finally {
             clearTimeout(timer);
         }
     }
 
     function streamAnswer(
-        user: AuthenticatedUser,
-        categories: CategoryRef[],
-        input: ChatInput,
+        produceAnswer: (listener: TextListener) => Promise<ChatAnswer>,
         remaining: number,
         controller: AbortController,
     ): Response {
-        let cancelled = false;
-        return eventStreamResponse(
-            async (send) => {
-                try {
-                    const answered = await answerInTime(
-                        user,
-                        categories,
-                        input,
-                        controller,
-                        {
-                            onTextDelta: (text) =>
-                                send({ type: "delta", text }),
-                            onTextDiscarded: () => send({ type: "restart" }),
-                        },
+        const encoder = new TextEncoder();
+        let open = true;
+        const body = new ReadableStream<Uint8Array>({
+            async start(streamController) {
+                const send = (event: StreamEvent) => {
+                    if (!open) return;
+                    streamController.enqueue(
+                        encoder.encode(`data: ${JSON.stringify(event)}\n\n`),
                     );
+                };
+                try {
+                    const answered = await produceAnswer({
+                        onTextDelta: (text) => send({ type: "delta", text }),
+                        onTextDiscarded: () => send({ type: "restart" }),
+                    });
                     send({ type: "done", ...answered, remaining });
                 } catch (error) {
-                    if (cancelled) return;
                     if (controller.signal.aborted) {
                         send({ type: "error", error: "timeout" });
-                        return;
+                    } else {
+                        console.error("chat failed:", describeError(error));
+                        send({ type: "error", error: "server_error" });
                     }
-                    console.error("chat failed:", describeError(error));
-                    send({ type: "error", error: "server_error" });
                 }
+                if (open) streamController.close();
+                open = false;
             },
-            () => {
-                cancelled = true;
+            cancel() {
+                open = false;
                 controller.abort();
             },
-        );
+        });
+        return new Response(body, {
+            status: 200,
+            headers: {
+                "Content-Type": "text/event-stream",
+                "Cache-Control": "no-cache",
+            },
+        });
     }
 
     return async (request) => {
@@ -288,19 +230,13 @@ export function createHandler(
 
             if (input.stream) {
                 return streamAnswer(
-                    user,
-                    categories,
-                    input,
+                    (listener) =>
+                        answer(user, categories, input, controller, listener),
                     remaining,
                     controller,
                 );
             }
-            const answered = await answerInTime(
-                user,
-                categories,
-                input,
-                controller,
-            );
+            const answered = await answer(user, categories, input, controller);
             return jsonResponse(200, { ...answered, remaining });
         } catch (error) {
             if (controller.signal.aborted) {

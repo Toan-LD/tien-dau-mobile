@@ -52,12 +52,10 @@ export const TransactionRow = memo(function TransactionRow({
         };
     }, [peekHint, onPeekDone]);
 
-    const act = (fn: (t: Transaction) => void) => () => {
-        swipeRef.current?.close();
-        fn(tx);
-    };
-
-    const sign = tx.type === "expense" ? "−" : "+";
+    const actions = [
+        { label: "Sửa", style: styles.edit, handler: onEdit },
+        { label: "Xoá", style: styles.remove, handler: onDelete },
+    ];
 
     return (
         <ReanimatedSwipeable
@@ -69,28 +67,23 @@ export const TransactionRow = memo(function TransactionRow({
             overshootRight={false}
             renderRightActions={() => (
                 <View style={styles.actions}>
-                    <Pressable
-                        onPress={act(onEdit)}
-                        accessibilityRole="button"
-                        style={({ pressed }) => [
-                            styles.action,
-                            styles.edit,
-                            pressed && styles.actionPressed,
-                        ]}
-                    >
-                        <Text style={styles.actionText}>Sửa</Text>
-                    </Pressable>
-                    <Pressable
-                        onPress={act(onDelete)}
-                        accessibilityRole="button"
-                        style={({ pressed }) => [
-                            styles.action,
-                            styles.remove,
-                            pressed && styles.actionPressed,
-                        ]}
-                    >
-                        <Text style={styles.actionText}>Xoá</Text>
-                    </Pressable>
+                    {actions.map(({ label, style, handler }) => (
+                        <Pressable
+                            key={label}
+                            onPress={() => {
+                                swipeRef.current?.close();
+                                handler(tx);
+                            }}
+                            accessibilityRole="button"
+                            style={({ pressed }) => [
+                                styles.action,
+                                style,
+                                pressed && styles.actionPressed,
+                            ]}
+                        >
+                            <Text style={styles.actionText}>{label}</Text>
+                        </Pressable>
+                    ))}
                 </View>
             )}
         >
@@ -115,7 +108,7 @@ export const TransactionRow = memo(function TransactionRow({
                 </View>
                 <View style={styles.right}>
                     <Text style={styles.amount}>
-                        {sign}
+                        {tx.type === "expense" ? "−" : "+"}
                         {formatAmountDigits(tx.amount)}
                     </Text>
                     <Text style={styles.time}>{formatTime(tx.createdAt)}</Text>

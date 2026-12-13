@@ -14,6 +14,8 @@ export class DuplicateCategoryError extends Error {}
 
 export const MAX_CATEGORY_NAME_LENGTH = 40;
 
+export const CATEGORY_COLUMNS = "id,name,icon,type,sort_order";
+
 export function normalizeCategoryName(name: string): string {
     return name.trim().replace(/\s+/g, " ");
 }
@@ -26,20 +28,25 @@ type CategoryRow = {
     sort_order: number;
 };
 
-function toCategory(r: CategoryRow): Category {
+export function toCategory(row: CategoryRow): Category {
     return {
-        id: r.id,
-        name: r.name,
-        icon: r.icon,
-        type: r.type as TxType,
-        sortOrder: r.sort_order,
+        id: row.id,
+        name: row.name,
+        icon: row.icon,
+        type: row.type as TxType,
+        sortOrder: row.sort_order,
     };
+}
+
+function throwSaveError(error: { code?: string }): never {
+    if (error.code === "23505") throw new DuplicateCategoryError("Mục đã có");
+    throw error;
 }
 
 export async function listCategories(type: TxType): Promise<Category[]> {
     const { data, error } = await supabase
         .from("categories")
-        .select("id,name,icon,type,sort_order")
+        .select(CATEGORY_COLUMNS)
         .eq("type", type)
         .order("sort_order")
         .order("created_at");
@@ -63,13 +70,9 @@ export async function createCategory(input: {
             type: input.type,
             sort_order: input.sortOrder,
         })
-        .select("id,name,icon,type,sort_order")
+        .select(CATEGORY_COLUMNS)
         .single();
-    if (error) {
-        if (error.code === "23505")
-            throw new DuplicateCategoryError("Mục đã có");
-        throw error;
-    }
+    if (error) throwSaveError(error);
     return toCategory(data);
 }
 
@@ -84,13 +87,9 @@ export async function updateCategory(
             icon: input.iconKey,
         })
         .eq("id", id)
-        .select("id,name,icon,type,sort_order")
+        .select(CATEGORY_COLUMNS)
         .single();
-    if (error) {
-        if (error.code === "23505")
-            throw new DuplicateCategoryError("Mục đã có");
-        throw error;
-    }
+    if (error) throwSaveError(error);
     return toCategory(data);
 }
 

@@ -1,9 +1,10 @@
 import { act } from "react";
 import { TextInput } from "react-native";
-import TestRenderer from "react-test-renderer";
+import type TestRenderer from "react-test-renderer";
 
 import { NoteSheet } from "@/components/entry/note-sheet";
 import { Button } from "@/components/ui/button";
+import { renderAsync } from "@/test-utils/fixtures";
 
 jest.mock("@/components/ui/bottom-sheet", () => ({
     BottomSheet: ({
@@ -15,29 +16,32 @@ jest.mock("@/components/ui/bottom-sheet", () => ({
     }) => (visible ? children : null),
 }));
 jest.mock("@/components/ui/button", () => ({ Button: () => null }));
-jest.mock("@/lib/supabase", () => ({
-    supabase: jest.requireActual("@/test-utils/supabase-mock").fakeSupabase,
-}));
 
-async function renderSheet(element: React.ReactElement) {
-    let renderer!: TestRenderer.ReactTestRenderer;
-    await act(async () => {
-        renderer = TestRenderer.create(element);
-    });
-    return renderer;
+type Renderer = TestRenderer.ReactTestRenderer;
+
+const onDone = jest.fn();
+
+function sheet(note: string, visible = true) {
+    return <NoteSheet visible={visible} note={note} onDone={onDone} />;
 }
 
-async function type(renderer: TestRenderer.ReactTestRenderer, text: string) {
+async function type(renderer: Renderer, text: string) {
     await act(async () => {
         renderer.root.findByType(TextInput).props.onChangeText(text);
     });
 }
 
+async function pressDone(renderer: Renderer) {
+    await act(async () => {
+        renderer.root.findByType(Button).props.onPress();
+    });
+}
+
+beforeEach(() => onDone.mockReset());
+
 describe("NoteSheet", () => {
     it("does not write the typed text back into the native input", async () => {
-        const renderer = await renderSheet(
-            <NoteSheet visible note="cà phê" onDone={() => {}} />,
-        );
+        const renderer = await renderAsync(sheet("cà phê"));
 
         await type(renderer, "cà phê sữa");
 
@@ -47,52 +51,29 @@ describe("NoteSheet", () => {
     });
 
     it("returns the trimmed text that was typed when Xong is pressed", async () => {
-        const onDone = jest.fn();
-        const renderer = await renderSheet(
-            <NoteSheet visible note="" onDone={onDone} />,
-        );
+        const renderer = await renderAsync(sheet(""));
 
         await type(renderer, "  ăn sáng với bạn ");
-        await act(async () => {
-            renderer.root.findByType(Button).props.onPress();
-        });
+        await pressDone(renderer);
 
         expect(onDone).toHaveBeenCalledWith("ăn sáng với bạn");
     });
 
     it("returns the note unchanged when nothing was typed", async () => {
-        const onDone = jest.fn();
-        const renderer = await renderSheet(
-            <NoteSheet visible note="cà phê" onDone={onDone} />,
-        );
+        const renderer = await renderAsync(sheet("cà phê"));
 
-        await act(async () => {
-            renderer.root.findByType(Button).props.onPress();
-        });
+        await pressDone(renderer);
 
         expect(onDone).toHaveBeenCalledWith("cà phê");
     });
 
     it("starts from the saved note again each time it opens", async () => {
-        const onDone = jest.fn();
-        const renderer = await renderSheet(
-            <NoteSheet visible note="cà phê" onDone={onDone} />,
-        );
+        const renderer = await renderAsync(sheet("cà phê"));
         await type(renderer, "gõ dở rồi bỏ");
 
-        await act(async () => {
-            renderer.update(
-                <NoteSheet visible={false} note="cà phê" onDone={onDone} />,
-            );
-        });
-        await act(async () => {
-            renderer.update(
-                <NoteSheet visible note="cà phê" onDone={onDone} />,
-            );
-        });
-        await act(async () => {
-            renderer.root.findByType(Button).props.onPress();
-        });
+        await act(async () => renderer.update(sheet("cà phê", false)));
+        await act(async () => renderer.update(sheet("cà phê")));
+        await pressDone(renderer);
 
         expect(onDone).toHaveBeenCalledWith("cà phê");
     });

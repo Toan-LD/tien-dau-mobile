@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     BackHandler,
     Keyboard,
@@ -102,34 +102,27 @@ export function BottomSheet({
 
     useEffect(() => {
         if (!mounted) return;
+        const liftTo = (lift: number, duration: number) =>
+            keyboardLift.set(
+                withTiming(lift, {
+                    duration: duration || KEYBOARD_MOVE_MILLISECONDS,
+                    easing: KEYBOARD_EASING,
+                }),
+            );
         const showSubscription = Keyboard.addListener(
             KEYBOARD_SHOW_EVENT,
-            (event) => {
-                keyboardLift.set(
-                    withTiming(
-                        keyboardOverlap(
-                            containerHeight.current,
-                            event.endCoordinates.screenY,
-                        ),
-                        {
-                            duration:
-                                event.duration || KEYBOARD_MOVE_MILLISECONDS,
-                            easing: KEYBOARD_EASING,
-                        },
+            (event) =>
+                liftTo(
+                    keyboardOverlap(
+                        containerHeight.current,
+                        event.endCoordinates.screenY,
                     ),
-                );
-            },
+                    event.duration,
+                ),
         );
         const hideSubscription = Keyboard.addListener(
             KEYBOARD_HIDE_EVENT,
-            (event) => {
-                keyboardLift.set(
-                    withTiming(0, {
-                        duration: event.duration || KEYBOARD_MOVE_MILLISECONDS,
-                        easing: KEYBOARD_EASING,
-                    }),
-                );
-            },
+            (event) => liftTo(0, event.duration),
         );
         return () => {
             showSubscription.remove();
@@ -153,7 +146,7 @@ export function BottomSheet({
 
     if (!mounted) return null;
 
-    let body: ReactNode = children;
+    let body = children;
     if (deferContent) {
         body = ready ? (
             <Animated.View entering={CONTENT_IN} style={bodyStyle}>
@@ -187,8 +180,8 @@ export function BottomSheet({
                     />
                 </Animated.View>
                 <Animated.View
-                    onLayout={(e) =>
-                        sheetHeight.set(e.nativeEvent.layout.height)
+                    onLayout={(event) =>
+                        sheetHeight.set(event.nativeEvent.layout.height)
                     }
                     style={[
                         styles.sheet,

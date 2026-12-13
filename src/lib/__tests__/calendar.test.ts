@@ -25,25 +25,25 @@ describe("monthGrid", () => {
 
     it("always has six weeks of seven days, so the sheet never resizes", () => {
         // February 2027 starts on a Monday and fits in four weeks.
-        for (const [y, m] of [
+        for (const [year, month] of [
             [2027, 2],
             [2026, 11],
             [2026, 3],
         ]) {
-            const grid = monthGrid(y, m);
+            const grid = monthGrid(year, month);
             expect(grid).toHaveLength(6);
             for (const week of grid) expect(week).toHaveLength(7);
         }
-        const feb = inMonth(2027, 2);
-        expect(feb[0][0]).toBe("2027-02-01");
-        expect(feb[3][6]).toBe("2027-02-28");
-        expect(feb[4]).toEqual(Array(7).fill(null));
+        const february = inMonth(2027, 2);
+        expect(february[0][0]).toBe("2027-02-01");
+        expect(february[3][6]).toBe("2027-02-28");
+        expect(february[4]).toEqual(Array(7).fill(null));
     });
 
     it("gives every square a unique date, even outside the month", () => {
         const dates = monthGrid(2026, 11)
             .flat()
-            .map((d) => d.date);
+            .map((day) => day.date);
         expect(new Set(dates).size).toBe(42);
         expect(dates[0]).toBe("2026-10-26");
         expect(dates[41]).toBe("2026-12-06");

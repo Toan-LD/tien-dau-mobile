@@ -7,13 +7,13 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { CategorySheet } from "@/components/categories/category-sheet";
 import { CategoryGrid } from "@/components/entry/category-grid";
-import { DateField } from "@/components/entry/date-field";
 import { AmountDisplay } from "@/components/entry/entry-header";
 import { Keypad } from "@/components/entry/keypad";
 import { MetaChip } from "@/components/entry/meta-chip";
 import { NoteSheet } from "@/components/entry/note-sheet";
 import { TypeToggle } from "@/components/type-toggle";
 import { Button } from "@/components/ui/button";
+import { useDatePicker } from "@/components/ui/date-picker";
 import { IconButton } from "@/components/ui/icon-button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { PressableScale } from "@/components/ui/pressable-scale";
@@ -26,7 +26,7 @@ import {
     initialAmount,
 } from "@/lib/amount-input";
 import { nextCategorySortOrder, type TxType } from "@/lib/categories";
-import { resolveDate, todayLocal } from "@/lib/dates";
+import { formatDayTitle, resolveDate, todayLocal } from "@/lib/dates";
 import { formatAmountDigits } from "@/lib/money";
 import {
     categoriesQuery,
@@ -47,7 +47,7 @@ const SWIPE_VELOCITY = 500;
 
 type Props = {
     initial?: Transaction;
-    onSubmit(d: TransactionDraft): Promise<void>;
+    onSubmit(draft: TransactionDraft): Promise<void>;
     resetAfterSubmit: boolean;
 };
 
@@ -58,10 +58,16 @@ export function EntryForm({
 }: Readonly<Props>) {
     const toast = useToast();
     const [type, setType] = useState<TxType>(initial?.type ?? "expense");
-    const [amount, dispatch] = useReducer(amountReducer, initial, (i) =>
-        i
-            ? amountReducer(initialAmount, { type: "set", value: i.amount })
-            : initialAmount,
+    const [amount, dispatch] = useReducer(
+        amountReducer,
+        initial,
+        (initialTransaction) =>
+            initialTransaction
+                ? amountReducer(initialAmount, {
+                      type: "set",
+                      value: initialTransaction.amount,
+                  })
+                : initialAmount,
     );
     const [pickedCategoryId, setPickedCategoryId] = useState<string | null>(
         initial?.categoryId ?? null,
@@ -95,7 +101,8 @@ export function EntryForm({
     }, [type, queryClient]);
 
     const categoryId =
-        categories && !categories.some((c) => c.id === pickedCategoryId)
+        categories &&
+        !categories.some((category) => category.id === pickedCategoryId)
             ? null
             : pickedCategoryId;
 
@@ -108,13 +115,14 @@ export function EntryForm({
     const swipe = usePanGesture({
         activeOffsetX: [-SWIPE_START, SWIPE_START],
         failOffsetY: [-SWIPE_START, SWIPE_START],
-        onDeactivate: (e) => {
-            if (e.canceled) return;
+        onDeactivate: (event) => {
+            if (event.canceled) return;
             const left =
-                e.translationX < -SWIPE_DISTANCE ||
-                e.velocityX < -SWIPE_VELOCITY;
+                event.translationX < -SWIPE_DISTANCE ||
+                event.velocityX < -SWIPE_VELOCITY;
             const right =
-                e.translationX > SWIPE_DISTANCE || e.velocityX > SWIPE_VELOCITY;
+                event.translationX > SWIPE_DISTANCE ||
+                event.velocityX > SWIPE_VELOCITY;
             if (left) scheduleOnRN(changeType, "income");
             else if (right) scheduleOnRN(changeType, "expense");
         },
@@ -127,6 +135,8 @@ export function EntryForm({
 
     const changeDate = (next: string) =>
         setPickedDate(!initial && next === todayLocal() ? null : next);
+    const datePicker = useDatePicker(date, changeDate);
+    const dateTitle = formatDayTitle(date, todayLocal());
 
     const draft: TransactionDraft = {
         type,
@@ -136,8 +146,6 @@ export function EntryForm({
         note: note === "" ? null : note,
     };
     const canSave = validateDraft(draft) === null;
-    const suggestions = amountSuggestions(amount);
-    const nextSortOrder = nextCategorySortOrder(categories ?? []);
 
     const save = async () => {
         if (savingRef.current || !canSave) return;
@@ -171,7 +179,13 @@ export function EntryForm({
                 onPress={() => setKeypadOpen(true)}
             />
             <View style={styles.metaRow}>
-                <DateField date={date} onChange={changeDate} />
+                <MetaChip
+                    icon="calendar-outline"
+                    label={dateTitle}
+                    accessibilityLabel={`Ngày: ${dateTitle}. Chạm để đổi ngày`}
+                    onPress={datePicker.open}
+                />
+                {datePicker.sheet}
                 <MetaChip
                     icon="create-outline"
                     label={note === "" ? "Thêm mô tả" : note}
@@ -179,7 +193,6 @@ export function EntryForm({
                     accessibilityLabel={
                         note === "" ? "Thêm mô tả" : `Mô tả: ${note}`
                     }
-                    grow
                     onPress={() => setNoteOpen(true)}
                 />
             </View>
@@ -234,7 +247,7 @@ export function EntryForm({
                     exiting={Motion.sinkOut}
                 >
                     <View style={styles.suggestions}>
-                        {suggestions.map((value) => (
+                        {amountSuggestions(amount).map((value) => (
                             <PressableScale
                                 key={value}
                                 onPress={() =>
@@ -264,22 +277,22 @@ export function EntryForm({
             <NoteSheet
                 visible={noteOpen}
                 note={note}
-                onDone={(n) => {
-                    setNote(n);
+                onDone={(nextNote) => {
+                    setNote(nextNote);
                     setNoteOpen(false);
                 }}
             />
             <CategorySheet
                 visible={newCategoryOpen}
                 type={type}
-                nextSortOrder={nextSortOrder}
+                nextSortOrder={nextCategorySortOrder(categories ?? [])}
                 onClose={() => setNewCategoryOpen(false)}
-                onSaved={(c) => {
-                    setCachedCategories(queryClient, c.type, (list) => [
+                onSaved={(category) => {
+                    setCachedCategories(queryClient, category.type, (list) => [
                         ...list,
-                        c,
+                        category,
                     ]);
-                    setPickedCategoryId(c.id);
+                    setPickedCategoryId(category.id);
                     setNewCategoryOpen(false);
                 }}
             />

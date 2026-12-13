@@ -4,6 +4,7 @@ import {
     Text,
     View,
     type StyleProp,
+    type TextStyle,
     type ViewStyle,
 } from "react-native";
 
@@ -20,6 +21,7 @@ type Props = {
     nextLabel: string;
     onTitlePress?(): void;
     titleLabel?: string;
+    titleStyle?: StyleProp<TextStyle>;
     spread?: boolean;
     style?: StyleProp<ViewStyle>;
 };
@@ -33,6 +35,7 @@ export function PeriodNav({
     nextLabel,
     onTitlePress,
     titleLabel,
+    titleStyle,
     spread,
     style,
 }: Readonly<Props>) {
@@ -60,7 +63,7 @@ export function PeriodNav({
                     />
                 </PressableScale>
             ) : (
-                <Text style={styles.title}>{title}</Text>
+                <Text style={[styles.title, titleStyle]}>{title}</Text>
             )}
             <IconButton
                 name="chevron-forward-outline"

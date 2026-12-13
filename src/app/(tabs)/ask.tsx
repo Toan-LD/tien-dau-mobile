@@ -1,4 +1,3 @@
-import { useMemo } from "react";
 import {
     FlatList,
     KeyboardAvoidingView,
@@ -41,14 +40,11 @@ export default function AskScreen() {
         }
     };
 
-    const items = useMemo<ListItem[]>(() => {
-        const newestFirst: ListItem[] = [...messages].reverse();
-        if (!pending) return newestFirst;
-        const answering: ListItem = partialReply
-            ? { ...partialReply, role: "assistant" }
-            : { id: PENDING_ITEM_ID, role: "pending" };
-        return [answering, ...newestFirst];
-    }, [messages, pending, partialReply]);
+    const newestFirst: ListItem[] = [...messages].reverse();
+    const answering: ListItem = partialReply
+        ? { ...partialReply, role: "assistant" }
+        : { id: PENDING_ITEM_ID, role: "pending" };
+    const items = pending ? [answering, ...newestFirst] : newestFirst;
 
     return (
         <SafeAreaView edges={["top"]} style={styles.container}>

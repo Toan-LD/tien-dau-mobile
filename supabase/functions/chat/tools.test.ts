@@ -1,5 +1,9 @@
-import { assert, assertEquals } from "@std/assert";
-import type { CategoryRef, Transaction } from "../_shared/types.ts";
+import { assert, assertEquals, assertRejects } from "@std/assert";
+import type {
+    CategoryRef,
+    Transaction,
+    TransactionType,
+} from "../_shared/types.ts";
 import {
     type CardState,
     replyForDraftsOnly,
@@ -15,52 +19,32 @@ const categories: CategoryRef[] = [
     { id: "i2", name: "Khác", type: "income" },
 ];
 
-const transactions: Transaction[] = [
-    {
-        type: "expense",
-        amount: 100000,
-        categoryId: "e1",
-        categoryName: "Ăn uống",
-        date: "2026-11-02",
-        note: "phở",
-        createdAt: "2026-11-02T01:00:00Z",
-    },
-    {
-        type: "expense",
-        amount: 30000,
-        categoryId: "e2",
-        categoryName: "Khác",
-        date: "2026-11-03",
-        note: null,
-        createdAt: "2026-11-03T01:00:00Z",
-    },
-    {
-        type: "income",
-        amount: 5000000,
-        categoryId: "i1",
-        categoryName: "Lương",
-        date: "2026-11-04",
-        note: null,
-        createdAt: "2026-11-04T01:00:00Z",
-    },
-    {
-        type: "income",
-        amount: 200000,
-        categoryId: "i2",
-        categoryName: "Khác",
-        date: "2026-11-05",
-        note: null,
-        createdAt: "2026-11-05T01:00:00Z",
-    },
-    {
-        type: "expense",
-        amount: 15000,
-        categoryId: null,
-        categoryName: null,
-        date: "2026-11-05",
-        note: null,
-        createdAt: "2026-11-05T02:00:00Z",
-    },
+function makeTransaction(
+    type: TransactionType,
+    amount: number,
+    categoryId: string | null,
+    categoryName: string | null,
+    date: string,
+    note: string | null = null,
+    createdAt = `${date}T01:00:00Z`,
+): Transaction {
+    return { type, amount, categoryId, categoryName, date, note, createdAt };
+}
+
+const transactions = [
+    makeTransaction("expense", 100000, "e1", "Ăn uống", "2026-11-02", "phở"),
+    makeTransaction("expense", 30000, "e2", "Khác", "2026-11-03"),
+    makeTransaction("income", 5000000, "i1", "Lương", "2026-11-04"),
+    makeTransaction("income", 200000, "i2", "Khác", "2026-11-05"),
+    makeTransaction(
+        "expense",
+        15000,
+        null,
+        null,
+        "2026-11-05",
+        null,
+        "2026-11-05T02:00:00Z",
+    ),
 ];
 
 function makeContext(
@@ -81,9 +65,16 @@ function makeContext(
     return { context, requests };
 }
 
-async function call(name: string, args: unknown, context: ToolContext) {
-    const rawArgs = typeof args === "string" ? args : JSON.stringify(args);
-    return JSON.parse(await runTool(name, rawArgs, context));
+async function call(
+    name: string,
+    toolArguments: unknown,
+    context: ToolContext,
+) {
+    const argumentsJson =
+        typeof toolArguments === "string"
+            ? toolArguments
+            : JSON.stringify(toolArguments);
+    return JSON.parse(await runTool(name, argumentsJson, context));
 }
 
 Deno.test("get_summary hỏi đúng khoảng và trả nhãn kỳ", async () => {
@@ -305,13 +296,11 @@ Deno.test("lỗi tham số trả { error } thay vì ném", async () => {
 Deno.test("lỗi tải dữ liệu không bị nuốt", async () => {
     const { context } = makeContext();
     context.loadTransactions = () => Promise.reject(new Error("db hỏng"));
-    let thrown: unknown;
-    try {
-        await runTool("get_summary", '{"period":"today"}', context);
-    } catch (error) {
-        thrown = error;
-    }
-    assert(thrown instanceof Error);
+    await assertRejects(
+        () => runTool("get_summary", '{"period":"today"}', context),
+        Error,
+        "db hỏng",
+    );
 });
 
 Deno.test("TOOL_DEFINITIONS có đúng tham số bắt buộc", () => {

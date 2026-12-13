@@ -35,7 +35,7 @@ export function Button({
     style,
 }: Readonly<Props>) {
     const inactive = disabled || busy;
-    const v = variants[variant];
+    const look = variants[variant];
 
     return (
         <PressableScale
@@ -46,19 +46,21 @@ export function Button({
             accessibilityState={{ disabled: !!inactive, busy: !!busy }}
             style={[
                 styles.base,
-                v.box,
-                disabled && v.disabled,
+                look.box,
+                disabled && look.disabled,
                 busy && styles.busy,
                 style,
             ]}
-            pressedStyle={v.pressed}
+            pressedStyle={look.pressed}
         >
             {busy && variant !== "primary" ? (
-                <ActivityIndicator color={v.color} />
+                <ActivityIndicator color={look.color} />
             ) : (
                 <>
-                    {icon && <Ionicons name={icon} size={20} color={v.icon} />}
-                    <Text style={[v.text, disabled && v.disabledText]}>
+                    {icon && (
+                        <Ionicons name={icon} size={20} color={look.icon} />
+                    )}
+                    <Text style={[look.text, disabled && look.disabledText]}>
                         {label}
                     </Text>
                 </>

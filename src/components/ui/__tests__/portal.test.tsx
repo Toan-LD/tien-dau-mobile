@@ -1,8 +1,8 @@
 import { act, useLayoutEffect, useState } from "react";
 import { TextInput } from "react-native";
-import TestRenderer from "react-test-renderer";
 
 import { Portal, PortalHost } from "@/components/ui/portal";
+import { renderAsync } from "@/test-utils/fixtures";
 
 type Commit = { nativeText: string; value: string };
 
@@ -47,16 +47,13 @@ function SheetWithControlledInput({
 describe("Portal", () => {
     it("delivers a parent's new props one render late to a child that also updates its own state", async () => {
         const commits: Commit[] = [];
-        let renderer!: TestRenderer.ReactTestRenderer;
-        await act(async () => {
-            renderer = TestRenderer.create(
-                <PortalHost>
-                    <SheetWithControlledInput
-                        onCommit={(commit) => commits.push(commit)}
-                    />
-                </PortalHost>,
-            );
-        });
+        const renderer = await renderAsync(
+            <PortalHost>
+                <SheetWithControlledInput
+                    onCommit={(commit) => commits.push(commit)}
+                />
+            </PortalHost>,
+        );
         commits.length = 0;
 
         await act(async () => {

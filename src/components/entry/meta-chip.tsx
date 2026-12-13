@@ -3,32 +3,29 @@ import type { ComponentProps } from "react";
 import { StyleSheet, Text } from "react-native";
 
 import { PressableScale } from "@/components/ui/pressable-scale";
-
 import { Colors, Spacing } from "@/constants/theme";
 
 type Props = {
     icon: ComponentProps<typeof Ionicons>["name"];
     label: string;
+    accessibilityLabel: string;
     onPress(): void;
     placeholder?: boolean;
-    grow?: boolean;
-    accessibilityLabel?: string;
 };
 
 export function MetaChip({
     icon,
     label,
+    accessibilityLabel,
     onPress,
     placeholder,
-    grow,
-    accessibilityLabel,
 }: Readonly<Props>) {
     return (
         <PressableScale
             onPress={onPress}
             accessibilityRole="button"
-            accessibilityLabel={accessibilityLabel ?? label}
-            style={[styles.chip, grow && styles.grow]}
+            accessibilityLabel={accessibilityLabel}
+            style={styles.chip}
             pressedStyle={styles.pressed}
         >
             <Ionicons name={icon} size={16} color={Colors.icon} />
@@ -44,6 +41,7 @@ export function MetaChip({
 
 const styles = StyleSheet.create({
     chip: {
+        flex: 1,
         flexDirection: "row",
         alignItems: "center",
         gap: 6,
@@ -54,7 +52,6 @@ const styles = StyleSheet.create({
         borderColor: Colors.border,
         borderRadius: 10,
     },
-    grow: { flex: 1 },
     pressed: { backgroundColor: Colors.segment },
     label: { flexShrink: 1, fontSize: 14, color: Colors.text },
     placeholder: { color: Colors.textSecondary },

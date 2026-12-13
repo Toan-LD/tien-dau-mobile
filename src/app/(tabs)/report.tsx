@@ -32,13 +32,14 @@ export default function ReportScreen() {
     const today = useToday();
     const currentYear = Number(today.slice(0, 4));
     const currentMonth = Number(today.slice(5, 7));
+    const thisMonth = { year: currentYear, month: currentMonth };
     const [picked, setPicked] = useState<YearMonth | null>(null);
     const [pickerOpen, setPickerOpen] = useState(false);
     const [history, setHistory] = useState<{
         item: CategoryTotal;
         type: TxType;
     } | null>(null);
-    const view = picked ?? { year: currentYear, month: currentMonth };
+    const view = picked ?? thisMonth;
     const queryClient = useQueryClient();
     const query = useQuery({
         ...monthQuery(view.year, view.month),
@@ -46,15 +47,14 @@ export default function ReportScreen() {
         placeholderData: keepPreviousData,
     });
     const report = query.data ?? null;
-    const failed = query.isError;
 
     useRefreshOnFocus(monthQuery(view.year, view.month).queryKey);
 
     const isCurrent = view.year === currentYear && view.month === currentMonth;
     useEffect(() => {
-        const prev = new Date(view.year, view.month - 2, 1);
+        const previous = new Date(view.year, view.month - 2, 1);
         queryClient
-            .query(monthQuery(prev.getFullYear(), prev.getMonth() + 1))
+            .query(monthQuery(previous.getFullYear(), previous.getMonth() + 1))
             .catch(noop);
         if (!isCurrent) {
             const next = new Date(view.year, view.month, 1);
@@ -72,11 +72,9 @@ export default function ReportScreen() {
         );
 
     const changeMonth = (delta: number) => {
-        const d = new Date(view.year, view.month - 1 + delta, 1);
-        goTo({ year: d.getFullYear(), month: d.getMonth() + 1 });
+        const first = new Date(view.year, view.month - 1 + delta, 1);
+        goTo({ year: first.getFullYear(), month: first.getMonth() + 1 });
     };
-
-    const balance = report?.balance ?? 0;
 
     return (
         <SafeAreaView edges={["top"]} style={styles.container}>
@@ -94,7 +92,7 @@ export default function ReportScreen() {
                     nextLabel="Tháng sau"
                 />
 
-                {failed && (
+                {query.isError && (
                     <Text style={styles.error}>Không tải được báo cáo</Text>
                 )}
 
@@ -103,7 +101,7 @@ export default function ReportScreen() {
                         <StatCard
                             size="large"
                             label="Còn lại (thu − chi)"
-                            value={formatBalance(balance)}
+                            value={formatBalance(report?.balance ?? 0)}
                         />
                     </View>
                     <StatRow style={styles.totals}>
@@ -144,7 +142,7 @@ export default function ReportScreen() {
             <MonthPicker
                 visible={pickerOpen}
                 value={view}
-                max={{ year: currentYear, month: currentMonth }}
+                max={thisMonth}
                 onSelect={(next) => {
                     goTo(next);
                     setPickerOpen(false);
@@ -154,7 +152,7 @@ export default function ReportScreen() {
             <CategoryHistorySheet
                 category={history?.item ?? null}
                 type={history?.type ?? "expense"}
-                until={{ year: currentYear, month: currentMonth }}
+                until={thisMonth}
                 onClose={() => setHistory(null)}
             />
         </SafeAreaView>

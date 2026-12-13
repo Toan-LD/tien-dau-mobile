@@ -79,15 +79,11 @@ export function CategorySheet({
                       sortOrder: nextSortOrder,
                   });
             onSaved(category);
-        } catch (e) {
-            const failedMessage = editing
-                ? "Không lưu được, thử lại nhé"
-                : "Không tạo được, thử lại nhé";
-            setError(
-                e instanceof DuplicateCategoryError
-                    ? "Mục đã có"
-                    : failedMessage,
-            );
+        } catch (saveError) {
+            if (saveError instanceof DuplicateCategoryError)
+                setError("Mục đã có");
+            else if (editing) setError("Không lưu được, thử lại nhé");
+            else setError("Không tạo được, thử lại nhé");
         } finally {
             creatingRef.current = false;
             setCreating(false);
@@ -122,7 +118,9 @@ export function CategorySheet({
                     { paddingLeft: (gridWidth - cellWidth * ICON_COLUMNS) / 2 },
                 ]}
                 keyboardShouldPersistTaps="handled"
-                onLayout={(e) => setGridWidth(e.nativeEvent.layout.width)}
+                onLayout={(event) =>
+                    setGridWidth(event.nativeEvent.layout.width)
+                }
             >
                 {CATEGORY_ICON_KEYS.map((key) => {
                     const selected = key === iconKey;

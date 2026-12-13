@@ -8,15 +8,13 @@ const OPTIONS = [
     { value: "income", label: "Thu" },
 ] as const;
 
-export function TypeToggle({
-    type,
-    onChange,
-    style,
-}: Readonly<{
+type Props = {
     type: TxType;
-    onChange(t: TxType): void;
+    onChange(type: TxType): void;
     style?: StyleProp<ViewStyle>;
-}>) {
+};
+
+export function TypeToggle({ type, onChange, style }: Readonly<Props>) {
     return (
         <SegmentedControl
             options={OPTIONS}

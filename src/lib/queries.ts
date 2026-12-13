@@ -8,6 +8,7 @@ import {
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef } from "react";
 
+import { yearMonthOf } from "@/lib/calendar";
 import { listCategories, type Category, type TxType } from "@/lib/categories";
 import type { Period, PeriodMode } from "@/lib/periods";
 import {
@@ -34,16 +35,10 @@ export function monthQuery(year: number, month: number) {
 }
 
 function periodKey(mode: PeriodMode, period: Period): QueryKey {
-    switch (mode) {
-        case "day":
-            return dayQuery(period.start).queryKey;
-        case "month": {
-            const [year, month] = period.start.split("-").map(Number);
-            return monthQuery(year, month).queryKey;
-        }
-        case "week":
-            return ["transactions", "week", period.start];
-    }
+    if (mode === "day") return dayQuery(period.start).queryKey;
+    if (mode === "week") return ["transactions", "week", period.start];
+    const { year, month } = yearMonthOf(period.start);
+    return monthQuery(year, month).queryKey;
 }
 
 export function periodQuery(mode: PeriodMode, period: Period) {
@@ -83,7 +78,7 @@ export function findCachedTransaction(
     for (const [, list] of client.getQueriesData<Transaction[]>({
         queryKey: ["transactions"],
     })) {
-        const found = list?.find((tx) => tx.id === id);
+        const found = list?.find((transaction) => transaction.id === id);
         if (found) return found;
     }
     return undefined;
@@ -92,7 +87,7 @@ export function findCachedTransaction(
 export function removeCachedTransaction(client: QueryClient, id: string) {
     client.setQueriesData<Transaction[]>(
         { queryKey: ["transactions"] },
-        (list) => list?.filter((tx) => tx.id !== id),
+        (list) => list?.filter((transaction) => transaction.id !== id),
     );
 }
 
@@ -123,7 +118,7 @@ export function useRefreshOnFocus(queryKey: QueryKey) {
             }
             void client.refetchQueries(
                 {
-                    predicate: (q) => q.queryHash === hash.current,
+                    predicate: (query) => query.queryHash === hash.current,
                     stale: true,
                 },
                 { cancelRefetch: false },

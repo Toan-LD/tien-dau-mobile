@@ -14,9 +14,9 @@ export default function EditTransactionScreen() {
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const queryClient = useQueryClient();
-    const tx = useTransaction(id);
+    const transaction = useTransaction(id);
 
-    if (!tx) {
+    if (!transaction) {
         return (
             <View style={styles.loading}>
                 <ActivityIndicator color={Colors.icon} />
@@ -27,12 +27,15 @@ export default function EditTransactionScreen() {
     return (
         <View style={[styles.container, { paddingBottom: insets.bottom }]}>
             <EntryForm
-                initial={tx}
+                initial={transaction}
                 resetAfterSubmit={false}
-                onSubmit={async (d) => {
-                    const updated = await updateTransaction(tx.id, d);
+                onSubmit={async (draft) => {
+                    const updated = await updateTransaction(
+                        transaction.id,
+                        draft,
+                    );
                     queryClient.setQueryData(
-                        transactionQuery(tx.id).queryKey,
+                        transactionQuery(transaction.id).queryKey,
                         updated,
                     );
                     router.back();

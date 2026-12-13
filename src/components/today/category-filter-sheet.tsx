@@ -1,12 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { CategoryIcon } from "@/components/category-icon";
+import { CategoryTile } from "@/components/category-tile";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
-import { SelectableTile } from "@/components/ui/selectable-tile";
 import { Colors, Spacing } from "@/constants/theme";
 import type { Category } from "@/lib/categories";
 import { NO_CATEGORY } from "@/lib/periods";
@@ -18,6 +18,22 @@ type Props = {
     onApply(ids: string[]): void;
     onClose(): void;
 };
+
+type FilterOption = { id: string; name: string; icon: ReactNode };
+
+const NO_CATEGORY_OPTION: FilterOption = {
+    id: NO_CATEGORY,
+    name: "Không phân loại",
+    icon: <Ionicons name="help-circle-outline" size={18} color={Colors.icon} />,
+};
+
+function toOption(category: Category): FilterOption {
+    return {
+        id: category.id,
+        name: category.name,
+        icon: <CategoryIcon iconKey={category.icon} size={18} />,
+    };
+}
 
 export function CategoryFilterSheet({
     visible,
@@ -37,45 +53,40 @@ export function CategoryFilterSheet({
 
     const toggle = (id: string) =>
         setDraft((list) =>
-            list.includes(id) ? list.filter((x) => x !== id) : [...list, id],
+            list.includes(id)
+                ? list.filter((listedId) => listedId !== id)
+                : [...list, id],
         );
+
+    const sections = [
+        { title: "Chi", options: expense.map(toOption) },
+        { title: "Thu", options: income.map(toOption) },
+        { title: "Chưa có mục", options: [NO_CATEGORY_OPTION] },
+    ];
 
     return (
         <BottomSheet visible={visible} onClose={onClose} title="Lọc theo mục">
             <ScrollView style={styles.scroll}>
-                <Section
-                    title="Chi"
-                    categories={expense}
-                    draft={draft}
-                    onToggle={toggle}
-                />
-                <Section
-                    title="Thu"
-                    categories={income}
-                    draft={draft}
-                    onToggle={toggle}
-                />
-                <Text style={styles.sectionTitle}>Chưa có mục</Text>
-                <View style={styles.grid}>
-                    <View style={styles.cell}>
-                        <SelectableTile
-                            selected={draft.includes(NO_CATEGORY)}
-                            onPress={() => toggle(NO_CATEGORY)}
-                            accessibilityLabel="Không phân loại"
-                            radius="small"
-                            style={styles.tile}
-                        >
-                            <Ionicons
-                                name="help-circle-outline"
-                                size={18}
-                                color={Colors.icon}
-                            />
-                            <Text style={styles.name} numberOfLines={1}>
-                                Không phân loại
-                            </Text>
-                        </SelectableTile>
-                    </View>
-                </View>
+                {sections.map(
+                    ({ title, options }) =>
+                        options.length > 0 && (
+                            <Fragment key={title}>
+                                <Text style={styles.sectionTitle}>{title}</Text>
+                                <View style={styles.grid}>
+                                    {options.map((option) => (
+                                        <CategoryTile
+                                            key={option.id}
+                                            selected={draft.includes(option.id)}
+                                            onPress={() => toggle(option.id)}
+                                            accessibilityLabel={option.name}
+                                            icon={option.icon}
+                                            label={option.name}
+                                        />
+                                    ))}
+                                </View>
+                            </Fragment>
+                        ),
+                )}
             </ScrollView>
             <View style={styles.actions}>
                 <Button
@@ -98,43 +109,6 @@ export function CategoryFilterSheet({
     );
 }
 
-function Section({
-    title,
-    categories,
-    draft,
-    onToggle,
-}: Readonly<{
-    title: string;
-    categories: Category[];
-    draft: string[];
-    onToggle(id: string): void;
-}>) {
-    if (categories.length === 0) return null;
-    return (
-        <>
-            <Text style={styles.sectionTitle}>{title}</Text>
-            <View style={styles.grid}>
-                {categories.map((c) => (
-                    <View key={c.id} style={styles.cell}>
-                        <SelectableTile
-                            selected={draft.includes(c.id)}
-                            onPress={() => onToggle(c.id)}
-                            accessibilityLabel={c.name}
-                            radius="small"
-                            style={styles.tile}
-                        >
-                            <CategoryIcon iconKey={c.icon} size={18} />
-                            <Text style={styles.name} numberOfLines={1}>
-                                {c.name}
-                            </Text>
-                        </SelectableTile>
-                    </View>
-                ))}
-            </View>
-        </>
-    );
-}
-
 const styles = StyleSheet.create({
     scroll: { maxHeight: 420 },
     sectionTitle: {
@@ -145,9 +119,6 @@ const styles = StyleSheet.create({
         marginBottom: Spacing.one,
     },
     grid: { flexDirection: "row", flexWrap: "wrap", marginHorizontal: -3 },
-    cell: { width: "25%", padding: 3 },
-    tile: { gap: 2, paddingVertical: 6, paddingHorizontal: 2 },
-    name: { fontSize: 11, color: Colors.text },
     actions: {
         flexDirection: "row",
         gap: Spacing.two,

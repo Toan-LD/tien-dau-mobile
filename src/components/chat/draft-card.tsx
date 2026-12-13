@@ -20,9 +20,6 @@ type Props = {
     onDismiss(id: string): void;
 };
 
-const PREVIOUS_SAVED_WARNING =
-    "Thẻ trước đã được ghi; lưu thẻ này sẽ thành khoản thứ hai";
-
 function kindLabel(type: DraftMessage["draft"]["type"]): string {
     return type === "expense" ? "Chi" : "Thu";
 }
@@ -102,7 +99,8 @@ export const DraftCard = memo(function DraftCard({
                 <>
                     {message.previousAlreadySaved && (
                         <Text style={styles.warning}>
-                            {PREVIOUS_SAVED_WARNING}
+                            Thẻ trước đã được ghi; lưu thẻ này sẽ thành khoản
+                            thứ hai
                         </Text>
                     )}
                     <View style={styles.actions}>

@@ -14,10 +14,10 @@ export function useToday(): string {
     );
 
     useEffect(() => {
-        const sub = AppState.addEventListener("change", (state) => {
+        const subscription = AppState.addEventListener("change", (state) => {
             if (state === "active") setToday(todayLocal());
         });
-        return () => sub.remove();
+        return () => subscription.remove();
     }, []);
 
     return today;

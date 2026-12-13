@@ -34,9 +34,8 @@ export function amountReducer(s: AmountState, a: AmountAction): AmountState {
         case "clear":
             return initialAmount;
         case "pick":
-            return withValue({ ...s, suggestionPicked: true }, a.value);
         case "set":
-            return withValue({ ...s, suggestionPicked: true }, a.value);
+            return { value: a.value, suggestionPicked: a.value !== 0 };
     }
 }
 

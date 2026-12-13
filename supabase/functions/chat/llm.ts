@@ -7,7 +7,7 @@ import type {
 } from "openai/resources/chat/completions";
 import type { ChatModel } from "./agent.ts";
 
-export const ATTEMPT_TIMEOUT_MILLISECONDS = 15_000;
+const ATTEMPT_TIMEOUT_MILLISECONDS = 15_000;
 const EXTRA_ATTEMPTS = 1;
 const MAX_ANSWER_TOKENS = 1000;
 const TEMPERATURE = 0.2;
@@ -23,10 +23,6 @@ export type OpenAIModelConfig = {
 type StreamedToolCall = { id: string; name: string; arguments: string };
 
 class StalledStreamError extends Error {}
-
-function hasOutput(delta: ChatCompletionChunk.Choice.Delta): boolean {
-    return Boolean(delta.content) || (delta.tool_calls?.length ?? 0) > 0;
-}
 
 function addToolCallDeltas(
     toolCalls: StreamedToolCall[],
@@ -48,20 +44,22 @@ function assembleMessage(
     content: string,
     toolCalls: StreamedToolCall[],
 ): ChatCompletionMessage {
-    const message: ChatCompletionMessage = {
+    const completeToolCalls = toolCalls.filter(Boolean);
+    return {
         role: "assistant",
         content: content === "" ? null : content,
         refusal: null,
+        ...(completeToolCalls.length > 0 && {
+            tool_calls: completeToolCalls.map((toolCall) => ({
+                id: toolCall.id,
+                type: "function" as const,
+                function: {
+                    name: toolCall.name,
+                    arguments: toolCall.arguments,
+                },
+            })),
+        }),
     };
-    const completeToolCalls = toolCalls.filter(Boolean);
-    if (completeToolCalls.length > 0) {
-        message.tool_calls = completeToolCalls.map((toolCall) => ({
-            id: toolCall.id,
-            type: "function" as const,
-            function: { name: toolCall.name, arguments: toolCall.arguments },
-        }));
-    }
-    return message;
 }
 
 export function openAIModel(config: OpenAIModelConfig): ChatModel {
@@ -108,7 +106,7 @@ export function openAIModel(config: OpenAIModelConfig): ChatModel {
             const toolCalls: StreamedToolCall[] = [];
             for await (const chunk of stream) {
                 const delta = chunk.choices[0]?.delta;
-                if (!delta || !hasOutput(delta)) continue;
+                if (!delta?.content && !delta?.tool_calls?.length) continue;
                 clearTimeout(watchdog);
                 if (delta.content) {
                     content += delta.content;
@@ -117,13 +115,12 @@ export function openAIModel(config: OpenAIModelConfig): ChatModel {
                 addToolCallDeltas(toolCalls, delta.tool_calls ?? []);
             }
             signal.throwIfAborted();
-            if (stalled.signal.aborted) throw new StalledStreamError();
+            stalled.signal.throwIfAborted();
             return assembleMessage(content, toolCalls);
         } catch (error) {
-            if (stalled.signal.aborted && !signal.aborted) {
-                throw new StalledStreamError();
-            }
-            throw error;
+            throw stalled.signal.aborted && !signal.aborted
+                ? new StalledStreamError()
+                : error;
         } finally {
             clearTimeout(watchdog);
         }
@@ -147,10 +144,8 @@ export function openAIModel(config: OpenAIModelConfig): ChatModel {
                         onTextDelta,
                     );
                 } catch (error) {
-                    const canRetry =
-                        error instanceof StalledStreamError &&
-                        attempt < EXTRA_ATTEMPTS;
-                    if (!canRetry) throw error;
+                    const stalled = error instanceof StalledStreamError;
+                    if (!stalled || attempt >= EXTRA_ATTEMPTS) throw error;
                 }
             }
         },

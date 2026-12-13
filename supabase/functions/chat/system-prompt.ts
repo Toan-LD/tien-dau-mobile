@@ -2,16 +2,13 @@ import { weekdayTitle } from "../_shared/periods.ts";
 import type { CategoryRef } from "../_shared/types.ts";
 import { APP_GUIDE } from "./app-guide.ts";
 
-export type SystemPromptContext = {
-    today: string;
-    categories: CategoryRef[];
-};
+const MAX_CATEGORY_NAME_LENGTH = 40;
 
-export const MAX_CATEGORY_NAME_LENGTH = 40;
-
-export function promptSafeName(name: string): string {
-    const singleLine = name.replace(/\s+/g, " ").trim();
-    const shortened = singleLine.slice(0, MAX_CATEGORY_NAME_LENGTH);
+function promptSafeName(name: string): string {
+    const shortened = name
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, MAX_CATEGORY_NAME_LENGTH);
     return `"${shortened.replaceAll('"', "'")}"`;
 }
 
@@ -25,7 +22,10 @@ function categoryNames(
         .join(", ");
 }
 
-export function buildSystemPrompt(context: SystemPromptContext): string {
+export function buildSystemPrompt(context: {
+    today: string;
+    categories: CategoryRef[];
+}): string {
     const today = weekdayTitle(context.today);
     const expenseNames = categoryNames(context.categories, "expense");
     const incomeNames = categoryNames(context.categories, "income");

@@ -8,28 +8,25 @@ import {
     periodOf,
     shiftAnchor,
 } from "@/lib/periods";
-import type { Transaction } from "@/lib/transactions";
+import { makeTransaction } from "@/test-utils/fixtures";
 
 // 2026-11-05 is a Thursday; its week runs Monday 02/11 to Sunday 08/11.
 const TODAY = "2026-11-05";
 
-function tx(
+function transaction(
     id: string,
     date: string,
     type: "expense" | "income",
     amount: number,
-): Transaction {
-    return {
+) {
+    return makeTransaction({
         id,
+        date,
         type,
         amount,
         categoryId: null,
         category: null,
-        note: null,
-        date,
-        createdAt: `${date}T03:00:00.000Z`,
-        walletId: "w1",
-    };
+    });
 }
 
 describe("periodOf", () => {
@@ -133,10 +130,10 @@ describe("formatPeriodTitle", () => {
 describe("groupByDay", () => {
     it("keeps the list order and sums each day", () => {
         const list = [
-            tx("a", "2026-11-05", "expense", 30000),
-            tx("b", "2026-11-05", "income", 100000),
-            tx("c", "2026-11-03", "expense", 5000),
-            tx("d", "2026-11-05", "expense", 20000),
+            transaction("a", "2026-11-05", "expense", 30000),
+            transaction("b", "2026-11-05", "income", 100000),
+            transaction("c", "2026-11-03", "expense", 5000),
+            transaction("d", "2026-11-05", "expense", 20000),
         ];
         expect(groupByDay(list)).toEqual([
             {
@@ -160,25 +157,31 @@ describe("groupByDay", () => {
 });
 
 describe("filterByCategories", () => {
-    const withCat = (id: string, categoryId: string | null) => ({
-        ...tx(id, TODAY, "expense", 1000),
+    const list = (
+        [
+            ["a", "c1"],
+            ["b", "c2"],
+            ["c", null],
+        ] as const
+    ).map(([id, categoryId]) => ({
+        ...transaction(id, TODAY, "expense", 1000),
         categoryId,
-    });
-    const list = [withCat("a", "c1"), withCat("b", "c2"), withCat("c", null)];
+    }));
+    const idsOf = (transactions: { id: string }[]) =>
+        transactions.map((transaction) => transaction.id);
 
     it("keeps everything when there is no filter", () => {
         expect(filterByCategories(list, [])).toBe(list);
     });
 
     it("keeps only the chosen categories", () => {
-        expect(filterByCategories(list, ["c2"]).map((t) => t.id)).toEqual([
-            "b",
-        ]);
+        expect(idsOf(filterByCategories(list, ["c2"]))).toEqual(["b"]);
     });
 
     it('matches rows without a category with "none"', () => {
-        expect(
-            filterByCategories(list, ["c1", NO_CATEGORY]).map((t) => t.id),
-        ).toEqual(["a", "c"]);
+        expect(idsOf(filterByCategories(list, ["c1", NO_CATEGORY]))).toEqual([
+            "a",
+            "c",
+        ]);
     });
 });

@@ -25,10 +25,10 @@ export function PortalHost({
         () => ({
             set: (id, node) =>
                 setNodes((list) => {
-                    const i = list.findIndex(([key]) => key === id);
-                    if (i === -1) return [...list, [id, node]];
+                    const index = list.findIndex(([key]) => key === id);
+                    if (index === -1) return [...list, [id, node]];
                     const next = list.slice();
-                    next[i] = [id, node];
+                    next[index] = [id, node];
                     return next;
                 }),
             remove: (id) =>

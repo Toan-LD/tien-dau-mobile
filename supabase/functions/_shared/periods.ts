@@ -14,24 +14,27 @@ const WEEKDAYS = [
     "Thứ Sáu",
     "Thứ Bảy",
 ];
-
-const WEEKDAY_NAMES = [
-    "sunday",
-    "monday",
-    "tuesday",
-    "wednesday",
-    "thursday",
-    "friday",
-    "saturday",
-];
+const WEEKDAY_NAMES =
+    "sunday monday tuesday wednesday thursday friday saturday".split(" ");
 const MAX_YEARS_BACK = 8;
 const MAX_MONTHS_BACK = 12;
+const SHORT_PERIOD_DAYS = 7;
 
 const pad = (value: number, width = 2) => String(value).padStart(width, "0");
 
+const failure = (error: string) => ({ ok: false as const, error });
+
+function isoDate(year: number, month: number, day: number): string {
+    return `${pad(year, 4)}-${pad(month)}-${pad(day)}`;
+}
+
 function toIsoDate(milliseconds: number): string {
     const date = new Date(milliseconds);
-    return `${pad(date.getUTCFullYear(), 4)}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+    return isoDate(
+        date.getUTCFullYear(),
+        date.getUTCMonth() + 1,
+        date.getUTCDate(),
+    );
 }
 
 function toMilliseconds(date: string): number {
@@ -39,7 +42,11 @@ function toMilliseconds(date: string): number {
     return Date.UTC(year, month - 1, day);
 }
 
-function addDays(date: string, days: number): string {
+function weekdayIndex(date: string): number {
+    return new Date(toMilliseconds(date)).getUTCDay();
+}
+
+export function addDays(date: string, days: number): string {
     return toIsoDate(toMilliseconds(date) + days * MILLISECONDS_PER_DAY);
 }
 
@@ -48,10 +55,6 @@ function isValidDate(date: string): boolean {
         /^\d{4}-\d{2}-\d{2}$/.test(date) &&
         toIsoDate(toMilliseconds(date)) === date
     );
-}
-
-function isValidMonth(month: string): boolean {
-    return /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
 }
 
 function lastDayOfMonth(year: number, month: number): string {
@@ -64,8 +67,7 @@ export function formatDate(date: string): string {
 }
 
 export function weekdayTitle(date: string): string {
-    const weekdayIndex = new Date(toMilliseconds(date)).getUTCDay();
-    return `${WEEKDAYS[weekdayIndex]}, ${formatDate(date)}`;
+    return `${WEEKDAYS[weekdayIndex(date)]}, ${formatDate(date)}`;
 }
 
 export function vietnamToday(now: Date): string {
@@ -77,52 +79,41 @@ export function vietnamToday(now: Date): string {
     }).format(now);
 }
 
+function found(start: string, end: string, label: string): PeriodResult {
+    return { ok: true, period: { start, end, label } };
+}
+
 function range(prefix: string, start: string, end: string): PeriodResult {
-    return {
-        ok: true,
-        period: {
-            start,
-            end,
-            label: `${prefix} (${formatDate(start)} – ${formatDate(end)})`,
-        },
-    };
+    return found(
+        start,
+        end,
+        `${prefix} (${formatDate(start)} – ${formatDate(end)})`,
+    );
 }
 
 function monthPeriod(year: number, month: number, today: string): PeriodResult {
-    const start = `${pad(year, 4)}-${pad(month)}-01`;
+    const start = isoDate(year, month, 1);
     const lastDay = lastDayOfMonth(year, month);
     const end = start <= today && today < lastDay ? today : lastDay;
     return range(`Tháng ${pad(month)}/${pad(year, 4)}`, start, end);
 }
 
-function invalid(input: string, detail?: string): PeriodResult {
-    return {
-        ok: false,
-        error:
-            detail ??
-            `Khoảng thời gian không hợp lệ: "${input}". Dùng một trong: today, yesterday, this_week, last_week, this_month, last_month, this_year, YYYY-MM, YYYY-MM-DD, YYYY-MM-DD..YYYY-MM-DD.`,
-    };
-}
-
 export function resolvePeriod(input: string, today: string): PeriodResult {
     const [year, month] = today.split("-").map(Number);
-    const single = (date: string, label: string): PeriodResult => ({
-        ok: true,
-        period: { start: date, end: date, label },
-    });
-
     switch (input) {
         case "today":
-            return single(today, `Hôm nay, ${formatDate(today)}`);
+            return found(today, today, `Hôm nay, ${formatDate(today)}`);
         case "yesterday": {
             const yesterday = addDays(today, -1);
-            return single(yesterday, `Hôm qua, ${formatDate(yesterday)}`);
+            return found(
+                yesterday,
+                yesterday,
+                `Hôm qua, ${formatDate(yesterday)}`,
+            );
         }
         case "this_week":
         case "last_week": {
-            const sinceMonday =
-                (new Date(toMilliseconds(today)).getUTCDay() + 6) % 7;
-            const thisMonday = addDays(today, -sinceMonday);
+            const thisMonday = addDays(today, -((weekdayIndex(today) + 6) % 7));
             if (input === "this_week") {
                 return range("Tuần này", thisMonday, today);
             }
@@ -139,38 +130,30 @@ export function resolvePeriod(input: string, today: string): PeriodResult {
                 ? monthPeriod(year - 1, 12, today)
                 : monthPeriod(year, month - 1, today);
         case "this_year":
-            return range(`Năm ${year}`, `${pad(year, 4)}-01-01`, today);
+            return range(`Năm ${year}`, isoDate(year, 1, 1), today);
     }
 
-    if (isValidMonth(input)) {
+    if (/^\d{4}-(0[1-9]|1[0-2])$/.test(input)) {
         const [requestedYear, requestedMonth] = input.split("-").map(Number);
         return monthPeriod(requestedYear, requestedMonth, today);
     }
     if (isValidDate(input)) {
-        return single(input, `Ngày ${formatDate(input)}`);
+        return found(input, input, `Ngày ${formatDate(input)}`);
     }
     const parts = input.split("..");
     if (parts.length === 2 && parts.every(isValidDate)) {
         const [start, end] = parts;
         if (start > end) {
-            return invalid(
-                input,
+            return failure(
                 `Khoảng thời gian không hợp lệ: "${input}". Ngày bắt đầu phải trước ngày kết thúc.`,
             );
         }
-        return {
-            ok: true,
-            period: {
-                start,
-                end,
-                label: `${formatDate(start)} – ${formatDate(end)}`,
-            },
-        };
+        return found(start, end, `${formatDate(start)} – ${formatDate(end)}`);
     }
-    return invalid(input);
+    return failure(
+        `Khoảng thời gian không hợp lệ: "${input}". Dùng một trong: today, yesterday, this_week, last_week, this_month, last_month, this_year, YYYY-MM, YYYY-MM-DD, YYYY-MM-DD..YYYY-MM-DD.`,
+    );
 }
-
-const SHORT_PERIOD_DAYS = 7;
 
 export function comparablePeriodBefore(period: Period): Period {
     const [startYear, startMonth, startDay] = period.start
@@ -186,7 +169,7 @@ export function comparablePeriodBefore(period: Period): Period {
                 : `Cùng kỳ trước đó (${formatDate(start)} – ${formatDate(end)})`,
     });
     const sameDayOrMonthEnd = (year: number, month: number): string => {
-        const sameDay = `${pad(year, 4)}-${pad(month)}-${pad(endDay)}`;
+        const sameDay = isoDate(year, month, endDay);
         const monthEnd = lastDayOfMonth(year, month);
         return sameDay > monthEnd ? monthEnd : sameDay;
     };
@@ -199,7 +182,7 @@ export function comparablePeriodBefore(period: Period): Period {
         const coversWholeMonth =
             period.end === lastDayOfMonth(endYear, endMonth);
         return labelled(
-            `${pad(previousYear, 4)}-${pad(previousMonth)}-01`,
+            isoDate(previousYear, previousMonth, 1),
             coversWholeMonth
                 ? lastDayOfMonth(previousYear, previousMonth)
                 : sameDayOrMonthEnd(previousYear, previousMonth),
@@ -207,7 +190,7 @@ export function comparablePeriodBefore(period: Period): Period {
     }
     if (startsOnFirstDay && withinOneYear && startMonth === 1) {
         return labelled(
-            `${pad(startYear - 1, 4)}-01-01`,
+            isoDate(startYear - 1, 1, 1),
             sameDayOrMonthEnd(startYear - 1, endMonth),
         );
     }
@@ -219,41 +202,35 @@ export function comparablePeriodBefore(period: Period): Period {
     return labelled(addDays(period.start, -shift), addDays(period.end, -shift));
 }
 
-const ENTRY_DATE_FORMS =
-    "today, yesterday, day_before_yesterday, monday…sunday, DD/MM, day:DD, YYYY-MM-DD";
-
-function invalidEntryDate(input: string, detail?: string): EntryDateResult {
-    return {
-        ok: false,
-        error:
-            detail ??
-            `Ngày không hợp lệ: "${input}". Dùng một trong: ${ENTRY_DATE_FORMS}.`,
-    };
-}
-
-function latestDayMonth(
-    day: number,
-    month: number,
+function latestPastDate(
+    candidates: string[],
+    input: string,
     today: string,
-): string | null {
-    const todayYear = Number(today.slice(0, 4));
-    for (let year = todayYear; year >= todayYear - MAX_YEARS_BACK; year--) {
-        const candidate = `${pad(year, 4)}-${pad(month)}-${pad(day)}`;
-        if (isValidDate(candidate) && candidate <= today) return candidate;
-    }
-    return null;
+): EntryDateResult {
+    const date = candidates.find(
+        (candidate) => isValidDate(candidate) && candidate <= today,
+    );
+    return date
+        ? { ok: true, date }
+        : failure(
+              `Ngày không hợp lệ: "${input}". Dùng một trong: today, yesterday, day_before_yesterday, monday…sunday, DD/MM, day:DD, YYYY-MM-DD.`,
+          );
 }
 
-function latestDayOfMonth(day: number, today: string): string | null {
+function sameDayInPastYears(day: number, month: number, today: string) {
+    const todayYear = Number(today.slice(0, 4));
+    return Array.from({ length: MAX_YEARS_BACK + 1 }, (_, yearsBack) =>
+        isoDate(todayYear - yearsBack, month, day),
+    );
+}
+
+function sameDayInPastMonths(day: number, today: string) {
     const [todayYear, todayMonth] = today.split("-").map(Number);
-    for (let monthsBack = 0; monthsBack <= MAX_MONTHS_BACK; monthsBack++) {
+    return Array.from({ length: MAX_MONTHS_BACK + 1 }, (_, monthsBack) => {
         const monthIndex = todayMonth - 1 - monthsBack;
         const year = todayYear + Math.floor(monthIndex / 12);
-        const month = (((monthIndex % 12) + 12) % 12) + 1;
-        const candidate = `${pad(year, 4)}-${pad(month)}-${pad(day)}`;
-        if (isValidDate(candidate) && candidate <= today) return candidate;
-    }
-    return null;
+        return isoDate(year, (((monthIndex % 12) + 12) % 12) + 1, day);
+    });
 }
 
 export function resolveEntryDate(
@@ -269,37 +246,33 @@ export function resolveEntryDate(
             return { ok: true, date: addDays(today, -2) };
     }
 
-    const weekdayIndex = WEEKDAY_NAMES.indexOf(input);
-    if (weekdayIndex >= 0) {
-        const todayIndex = new Date(toMilliseconds(today)).getUTCDay();
-        const daysBack = (todayIndex - weekdayIndex + 7) % 7;
+    const weekday = WEEKDAY_NAMES.indexOf(input);
+    if (weekday >= 0) {
+        const daysBack = (weekdayIndex(today) - weekday + 7) % 7;
         return { ok: true, date: addDays(today, -daysBack) };
     }
 
     const dayMonth = /^(\d{1,2})\/(\d{1,2})$/.exec(input);
     if (dayMonth) {
-        const date = latestDayMonth(
-            Number(dayMonth[1]),
-            Number(dayMonth[2]),
+        const [, day, month] = dayMonth.map(Number);
+        return latestPastDate(
+            sameDayInPastYears(day, month, today),
+            input,
             today,
         );
-        return date ? { ok: true, date } : invalidEntryDate(input);
     }
-
     const dayOnly = /^day:(\d{1,2})$/.exec(input);
     if (dayOnly) {
-        const date = latestDayOfMonth(Number(dayOnly[1]), today);
-        return date ? { ok: true, date } : invalidEntryDate(input);
+        return latestPastDate(
+            sameDayInPastMonths(Number(dayOnly[1]), today),
+            input,
+            today,
+        );
     }
-
-    if (isValidDate(input)) {
-        if (input > today) {
-            return invalidEntryDate(
-                input,
-                `Ngày "${input}" nằm trong tương lai; hỏi lại người dùng. Hôm nay là ${today}.`,
-            );
-        }
-        return { ok: true, date: input };
+    if (isValidDate(input) && input > today) {
+        return failure(
+            `Ngày "${input}" nằm trong tương lai; hỏi lại người dùng. Hôm nay là ${today}.`,
+        );
     }
-    return invalidEntryDate(input);
+    return latestPastDate([input], input, today);
 }

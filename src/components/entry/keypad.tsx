@@ -51,7 +51,9 @@ function Key({
     );
 }
 
-export function Keypad({ onKey }: Readonly<{ onKey(a: AmountAction): void }>) {
+export function Keypad({
+    onKey,
+}: Readonly<{ onKey(action: AmountAction): void }>) {
     return (
         <View style={styles.pad}>
             {ROWS.map((row) => (

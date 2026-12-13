@@ -22,10 +22,6 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const GAP = 2;
 const DRAW = { duration: 550, easing: Easing.out(Easing.cubic) };
 
-export function sliceColor(slot: DonutSlice["slot"]): string {
-    return slot === "other" ? ChartColors.other : ChartColors.series[slot];
-}
-
 function layoutSegments(slices: DonutSlice[]) {
     const segments: { slice: DonutSlice; start: number; length: number }[] = [];
     let start = 0;
@@ -76,7 +72,11 @@ export function DonutChart({
                             from={from}
                             length={length}
                             gap={single ? 0 : GAP}
-                            color={sliceColor(slice.slot)}
+                            color={
+                                slice.slot === "other"
+                                    ? ChartColors.other
+                                    : ChartColors.series[slice.slot]
+                            }
                             dimmed={
                                 selectedKey !== null &&
                                 selectedKey !== slice.key

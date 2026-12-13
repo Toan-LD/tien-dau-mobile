@@ -1,67 +1,23 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
-import type {
-    ChatCompletionMessage,
-    ChatCompletionMessageParam,
-} from "openai/resources/chat/completions";
 import type { ChatModel } from "./agent.ts";
 import { GIVE_UP_REPLY, MAX_TOOL_ROUNDS } from "./agent.ts";
 import { createHandler, MAX_CARDS } from "./handler.ts";
 import type { HandlerDependencies } from "./handler.ts";
 import { createFakeClient } from "./test-fakes.ts";
 import type { FakeClientData } from "./test-fakes.ts";
+import {
+    recordingModel,
+    streamingModel,
+    textReply,
+    toolCallReply,
+    toolCallsReply,
+} from "./test-models.ts";
 
 const USER_TOKEN = "user-jwt-token";
 const USER_ID = "user-1";
 
-function textReply(content: string): ChatCompletionMessage {
-    return { role: "assistant", content, refusal: null };
-}
-
-function toolCallReply(
-    name: string,
-    argumentsObject: unknown,
-): ChatCompletionMessage {
-    return {
-        role: "assistant",
-        content: null,
-        refusal: null,
-        tool_calls: [
-            {
-                id: `call-${name}`,
-                type: "function",
-                function: { name, arguments: JSON.stringify(argumentsObject) },
-            },
-        ],
-    };
-}
-
-function toolCallsReply(
-    calls: [name: string, argumentsObject: unknown][],
-): ChatCompletionMessage {
-    return {
-        role: "assistant",
-        content: null,
-        refusal: null,
-        tool_calls: calls.map(([name, argumentsObject], index) => ({
-            id: `call-${index}-${name}`,
-            type: "function" as const,
-            function: { name, arguments: JSON.stringify(argumentsObject) },
-        })),
-    };
-}
-
 const breakfastCall = { type: "expense", amount: "30k", category: "Ăn uống" };
-
-function recordingModel(replies: ChatCompletionMessage[]) {
-    const receivedMessages: ChatCompletionMessageParam[][] = [];
-    const model: ChatModel = {
-        complete(messages) {
-            receivedMessages.push(structuredClone(messages));
-            return Promise.resolve(replies[receivedMessages.length - 1]);
-        },
-    };
-    return { model, receivedMessages };
-}
+const greeting = { question: "Chào", history: [] };
 
 const hangingModel: ChatModel = {
     complete(_messages, _tools, signal) {
@@ -138,18 +94,20 @@ async function readResponse(response: Response) {
     return { status: response.status, body: await response.json() };
 }
 
-function captureConsoleError() {
+const serverError = { status: 500, body: { error: "server_error" } };
+
+async function captureConsoleError(run: () => Promise<void>) {
     const lines: string[] = [];
     const original = console.error;
     console.error = (...parts: unknown[]) => {
         lines.push(parts.map((part) => String(part)).join(" "));
     };
-    return {
-        lines,
-        restore() {
-            console.error = original;
-        },
-    };
+    try {
+        await run();
+    } finally {
+        console.error = original;
+    }
+    return lines.join("\n");
 }
 
 Deno.test("không xác thực được: 401 và không đếm lượt", async () => {
@@ -169,7 +127,7 @@ Deno.test("không xác thực được: 401 và không đếm lượt", async ()
 
 Deno.test("chuyển nguyên header Authorization cho authenticate", async () => {
     const { handle, authenticatedHeaders } = setup();
-    await handle(chatRequest({ question: "Chào", history: [] }));
+    await handle(chatRequest(greeting));
     assertEquals(authenticatedHeaders, [`Bearer ${USER_TOKEN}`]);
 });
 
@@ -263,21 +221,26 @@ Deno.test(
     },
 );
 
-Deno.test("hết lượt: 429 và không gọi model", async () => {
-    const { handle, quotaCalls, receivedMessages } = setup({ remaining: -1 });
-    const response = await handle(
-        chatRequest({ question: "Chào", history: [] }),
-    );
-    assertEquals(await readResponse(response), {
-        status: 429,
-        body: { error: "quota_exceeded" },
-    });
-    assertEquals(quotaCalls, [USER_ID]);
-    assertEquals(receivedMessages, []);
-});
+Deno.test(
+    "hết lượt: 429 dạng JSON, kể cả khi xin stream, và không gọi model",
+    async () => {
+        for (const stream of [false, true]) {
+            const { handle, quotaCalls, receivedMessages } = setup({
+                remaining: -1,
+            });
+            const response = await handle(chatRequest({ ...greeting, stream }));
+            assertEquals(await readResponse(response), {
+                status: 429,
+                body: { error: "quota_exceeded" },
+            });
+            assertEquals(quotaCalls, [USER_ID]);
+            assertEquals(receivedMessages, []);
+        }
+    },
+);
 
 Deno.test(
-    "bình thường: 200 với reply và remaining; prompt có ngày Việt Nam và danh mục",
+    "bình thường: 200 với reply, remaining và drafts rỗng; prompt có ngày Việt Nam và danh mục",
     async () => {
         const { handle, quotaCalls, receivedMessages } = setup({
             remaining: 7,
@@ -304,26 +267,11 @@ Deno.test(
 
 Deno.test("tool đọc giao dịch qua client của người dùng", async () => {
     const model = recordingModel([
-        {
-            role: "assistant",
-            content: null,
-            refusal: null,
-            tool_calls: [
-                {
-                    id: "call-1",
-                    type: "function",
-                    function: {
-                        name: "get_summary",
-                        arguments: '{"period":"today"}',
-                    },
-                },
-            ],
-        },
+        toolCallReply("get_summary", { period: "today" }),
         textReply("Hôm nay bạn chi 30.000 đ."),
     ]);
     const { handle, clientCalls } = setup({
         model: model.model,
-        now: new Date("2026-11-06T03:00:00Z"),
         data: {
             categories: [],
             transactions: [
@@ -356,96 +304,68 @@ Deno.test("tool đọc giao dịch qua client của người dùng", async () =>
     assert(String(toolMessage?.content).includes("30.000 đ"));
 });
 
-Deno.test("model chạy quá timeoutMilliseconds: 504", async () => {
-    const { handle } = setup({ model: hangingModel, timeoutMilliseconds: 50 });
-    const response = await handle(
-        chatRequest({ question: "Chào", history: [] }),
-    );
-    assertEquals(await readResponse(response), {
-        status: 504,
-        body: { error: "timeout" },
-    });
-});
+const slowModels: [string, ChatModel][] = [
+    ["model chạy quá timeoutMilliseconds", hangingModel],
+    [
+        "model bỏ qua signal và treo mãi",
+        { complete: () => new Promise(() => {}) },
+    ],
+];
 
-Deno.test("model bỏ qua signal và treo mãi: vẫn 504 đúng hạn", async () => {
-    const ignoringModel: ChatModel = { complete: () => new Promise(() => {}) };
-    const { handle } = setup({ model: ignoringModel, timeoutMilliseconds: 50 });
-    const response = await handle(
-        chatRequest({ question: "Chào", history: [] }),
-    );
-    assertEquals(await readResponse(response), {
-        status: 504,
-        body: { error: "timeout" },
-    });
-});
-
-Deno.test(
-    "model throw: 500, console.error có lỗi nhưng không có key hay token",
-    async () => {
-        const failure = Object.assign(new Error("upstream exploded"), {
-            headers: { authorization: "Bearer sk-secret-llm-key" },
+for (const [name, model] of slowModels) {
+    Deno.test(`${name}: 504 đúng hạn`, async () => {
+        const { handle } = setup({ model, timeoutMilliseconds: 50 });
+        assertEquals(await readResponse(await handle(chatRequest(greeting))), {
+            status: 504,
+            body: { error: "timeout" },
         });
-        const model: ChatModel = { complete: () => Promise.reject(failure) };
-        const { handle } = setup({ model });
-        const consoleError = captureConsoleError();
-        try {
-            const response = await handle(
-                chatRequest({ question: "Chào", history: [] }),
-            );
-            assertEquals(await readResponse(response), {
-                status: 500,
-                body: { error: "server_error" },
-            });
-        } finally {
-            consoleError.restore();
-        }
-        const logged = consoleError.lines.join("\n");
-        assert(logged.includes("upstream exploded"), logged);
-        assertFalse(logged.includes("sk-secret-llm-key"));
-        assertFalse(logged.includes(USER_TOKEN));
-    },
-);
+    });
+}
 
-Deno.test(
-    "model throw object không phải Error: log message, không log key",
-    async () => {
-        const failure = {
-            message: "plain object failure",
-            headers: { authorization: "Bearer sk-secret-llm-key" },
-        };
-        const model: ChatModel = { complete: () => Promise.reject(failure) };
-        const { handle } = setup({ model });
-        const consoleError = captureConsoleError();
-        try {
-            const response = await handle(
-                chatRequest({ question: "Chào", history: [] }),
-            );
-            assertEquals((await readResponse(response)).status, 500);
-        } finally {
-            consoleError.restore();
-        }
-        const logged = consoleError.lines.join("\n");
-        assert(logged.includes("plain object failure"), logged);
-        assertFalse(logged.includes("[object Object]"));
-        assertFalse(logged.includes("sk-secret-llm-key"));
-    },
-);
+const leakedHeaders = { authorization: "Bearer sk-secret-llm-key" };
+const modelFailures: [string, { message: string; headers: object }][] = [
+    [
+        "Error",
+        Object.assign(new Error("upstream exploded"), {
+            headers: leakedHeaders,
+        }),
+    ],
+    [
+        "object không phải Error",
+        { message: "plain object failure", headers: leakedHeaders },
+    ],
+];
+
+for (const [kind, failure] of modelFailures) {
+    Deno.test(
+        `model throw ${kind}: 500, log message nhưng không có key hay token`,
+        async () => {
+            const { handle } = setup({
+                model: { complete: () => Promise.reject(failure) },
+            });
+            const logged = await captureConsoleError(async () => {
+                const response = await handle(chatRequest(greeting));
+                assertEquals(await readResponse(response), serverError);
+            });
+            assert(logged.includes(failure.message), logged);
+            for (const leak of [
+                "sk-secret-llm-key",
+                USER_TOKEN,
+                "[object Object]",
+            ]) {
+                assertFalse(logged.includes(leak), leak);
+            }
+        },
+    );
+}
 
 Deno.test("lỗi database khi lấy danh mục: 500", async () => {
     const { handle } = setup({ data: { error: { message: "db down" } } });
-    const consoleError = captureConsoleError();
-    try {
-        const response = await handle(
-            chatRequest({ question: "Chào", history: [] }),
-        );
-        assertEquals(await readResponse(response), {
-            status: 500,
-            body: { error: "server_error" },
-        });
-    } finally {
-        consoleError.restore();
-    }
-    assert(consoleError.lines.join("\n").includes("db down"));
+    const logged = await captureConsoleError(async () => {
+        const response = await handle(chatRequest(greeting));
+        assertEquals(await readResponse(response), serverError);
+    });
+    assert(logged.includes("db down"));
 });
 
 Deno.test("đọc danh mục cùng lúc với đếm lượt", async () => {
@@ -466,9 +386,7 @@ Deno.test("đọc danh mục cùng lúc với đếm lượt", async () => {
         now: () => new Date(),
         timeoutMilliseconds: 1000,
     });
-    const response = await handle(
-        chatRequest({ question: "Chào", history: [] }),
-    );
+    const response = await handle(chatRequest(greeting));
     assertEquals(response.status, 200);
     assertEquals(tablesWhenQuotaFinished, ["categories"]);
 });
@@ -486,18 +404,10 @@ Deno.test("đếm lượt lỗi: 500 và không gọi model", async () => {
         now: () => new Date(),
         timeoutMilliseconds: 1000,
     });
-    const consoleError = captureConsoleError();
-    try {
-        const response = await handle(
-            chatRequest({ question: "Chào", history: [] }),
-        );
-        assertEquals(await readResponse(response), {
-            status: 500,
-            body: { error: "server_error" },
-        });
-    } finally {
-        consoleError.restore();
-    }
+    await captureConsoleError(async () => {
+        const response = await handle(chatRequest(greeting));
+        assertEquals(await readResponse(response), serverError);
+    });
     assertEquals(receivedMessages, []);
 });
 
@@ -534,15 +444,6 @@ Deno.test(
     },
 );
 
-Deno.test("drafts rỗng cho câu hỏi thường", async () => {
-    const { handle } = setup();
-    const response = await handle(
-        chatRequest({ question: "Tháng này tôi chi bao nhiêu?", history: [] }),
-    );
-    const { body } = await readResponse(response);
-    assertEquals(body.drafts, []);
-});
-
 Deno.test("drafts rỗng khi agent bỏ cuộc", async () => {
     const model = recordingModel(
         Array.from({ length: MAX_TOOL_ROUNDS + 1 }, () =>
@@ -571,21 +472,13 @@ Deno.test("cards sai kiểu thì 400", async () => {
         [null],
     ]) {
         const { handle, quotaCalls } = setup();
-        const response = await handle(
-            chatRequest({ question: "Chào", history: [], cards }),
-        );
+        const response = await handle(chatRequest({ ...greeting, cards }));
         assertEquals(await readResponse(response), {
             status: 400,
             body: { error: "bad_request" },
         });
         assertEquals(quotaCalls, []);
     }
-    const { handle } = setup();
-    const response = await handle(
-        chatRequest({ question: "Chào", history: [] }),
-    );
-    assertEquals(response.status, 200);
-    await response.body?.cancel();
 });
 
 Deno.test("chỉ giữ 20 thẻ cuối", async () => {
@@ -627,20 +520,6 @@ Deno.test("hôm nay theo giờ Việt Nam lúc 00:30", async () => {
     assertEquals(body.drafts[0].date, "2026-11-06");
 });
 
-function streamingModel(
-    rounds: { textDeltas: string[]; reply: ChatCompletionMessage }[],
-): ChatModel {
-    let round = 0;
-    return {
-        complete(_messages, _tools, _signal, onTextDelta) {
-            const current = rounds[round];
-            round += 1;
-            for (const text of current.textDeltas) onTextDelta?.(text);
-            return Promise.resolve(current.reply);
-        },
-    };
-}
-
 async function readEvents(response: Response) {
     assertEquals(response.status, 200);
     assertEquals(response.headers.get("Content-Type"), "text/event-stream");
@@ -654,6 +533,8 @@ async function readEvents(response: Response) {
         });
 }
 
+const streamingGreeting = { ...greeting, stream: true };
+
 Deno.test(
     "stream: gửi từng đoạn chữ rồi sự kiện done mang câu trả lời đầy đủ",
     async () => {
@@ -663,7 +544,7 @@ Deno.test(
                     textDeltas: ["Tháng này ", "bạn chi 0 đ."],
                     reply: textReply("Tháng này bạn chi 0 đ."),
                 },
-            ]),
+            ]).model,
             remaining: 41,
         });
 
@@ -703,7 +584,7 @@ Deno.test(
                     textDeltas: ["Bạn chi 0 đ."],
                     reply: textReply("Bạn chi 0 đ."),
                 },
-            ]),
+            ]).model,
         });
 
         const response = await handle(
@@ -730,7 +611,7 @@ Deno.test(
                     textDeltas: [],
                     reply: toolCallReply("propose_transaction", breakfastCall),
                 },
-            ]),
+            ]).model,
         });
 
         const response = await handle(
@@ -753,11 +634,7 @@ Deno.test(
             model: hangingModel,
             timeoutMilliseconds: 50,
         });
-
-        const response = await handle(
-            chatRequest({ question: "Chào", history: [], stream: true }),
-        );
-
+        const response = await handle(chatRequest(streamingGreeting));
         assertEquals(await readEvents(response), [
             { type: "error", error: "timeout" },
         ]);
@@ -765,61 +642,33 @@ Deno.test(
 );
 
 Deno.test("stream: model lỗi thì gửi sự kiện error server_error", async () => {
-    const captured = captureConsoleError();
-    try {
-        const { handle } = setup({
-            model: {
-                complete: () => Promise.reject(new Error("nhà cung cấp sập")),
-            },
-        });
-
-        const response = await handle(
-            chatRequest({ question: "Chào", history: [], stream: true }),
-        );
-
+    const { handle } = setup({
+        model: {
+            complete: () => Promise.reject(new Error("nhà cung cấp sập")),
+        },
+    });
+    const logged = await captureConsoleError(async () => {
+        const response = await handle(chatRequest(streamingGreeting));
         assertEquals(await readEvents(response), [
             { type: "error", error: "server_error" },
         ]);
-        assert(
-            captured.lines.some((line) => line.includes("nhà cung cấp sập")),
-        );
-    } finally {
-        captured.restore();
-    }
-});
-
-Deno.test("stream: hết lượt trong ngày vẫn là 429 dạng JSON", async () => {
-    const { handle } = setup({ remaining: -1 });
-
-    const response = await handle(
-        chatRequest({ question: "Chào", history: [], stream: true }),
-    );
-
-    assertEquals(await readResponse(response), {
-        status: 429,
-        body: { error: "quota_exceeded" },
     });
+    assert(logged.includes("nhà cung cấp sập"));
 });
 
 Deno.test("stream: app ngắt kết nối thì huỷ lượt gọi model", async () => {
     let modelSignal: AbortSignal | undefined;
     const { handle } = setup({
         model: {
-            complete(_messages, _tools, signal) {
+            complete(messages, tools, signal) {
                 modelSignal = signal;
-                return new Promise((_resolve, reject) => {
-                    signal.addEventListener("abort", () =>
-                        reject(signal.reason),
-                    );
-                });
+                return hangingModel.complete(messages, tools, signal);
             },
         },
         timeoutMilliseconds: 60_000,
     });
 
-    const response = await handle(
-        chatRequest({ question: "Chào", history: [], stream: true }),
-    );
+    const response = await handle(chatRequest(streamingGreeting));
     const reader = response.body!.getReader();
     const firstRead = reader.read();
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -833,7 +682,7 @@ Deno.test("không có stream: vẫn trả JSON như trước", async () => {
     const { handle } = setup({
         model: streamingModel([
             { textDeltas: [], reply: textReply("Xin chào") },
-        ]),
+        ]).model,
     });
 
     const response = await handle(

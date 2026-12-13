@@ -13,10 +13,10 @@ export const queryClient = new QueryClient({
 });
 
 focusManager.setEventListener((setFocused) => {
-    const sub = AppState.addEventListener("change", (state) =>
+    const subscription = AppState.addEventListener("change", (state) =>
         setFocused(state === "active"),
     );
-    return () => sub.remove();
+    return () => subscription.remove();
 });
 
 subscribeTransactionsChanged(() => {

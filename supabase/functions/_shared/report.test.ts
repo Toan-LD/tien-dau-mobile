@@ -13,7 +13,7 @@ function makeTransaction(
     amount: number,
     categoryName: string | null,
     date: string,
-    createdAt = `${date}T00:00:00Z`,
+    time = "00:00",
 ): Transaction {
     return {
         type,
@@ -22,7 +22,7 @@ function makeTransaction(
         categoryName,
         date,
         note: null,
-        createdAt,
+        createdAt: `${date}T${time}:00Z`,
     };
 }
 
@@ -161,41 +161,11 @@ Deno.test("compare breakdown: mục chỉ có ở một kỳ vẫn được tín
 
 Deno.test("listTransactions newest: theo date rồi createdAt giảm dần", () => {
     const transactions = [
-        makeTransaction(
-            "expense",
-            1000,
-            "A",
-            "2026-11-01",
-            "2026-11-01T08:00:00Z",
-        ),
-        makeTransaction(
-            "expense",
-            2000,
-            "B",
-            "2026-11-03",
-            "2026-11-03T08:00:00Z",
-        ),
-        makeTransaction(
-            "income",
-            3000,
-            "C",
-            "2026-11-03",
-            "2026-11-03T09:00:00Z",
-        ),
-        makeTransaction(
-            "expense",
-            4000,
-            null,
-            "2026-11-02",
-            "2026-11-02T08:00:00Z",
-        ),
-        makeTransaction(
-            "expense",
-            5000,
-            "E",
-            "2026-10-30",
-            "2026-10-30T08:00:00Z",
-        ),
+        makeTransaction("expense", 1000, "A", "2026-11-01", "08:00"),
+        makeTransaction("expense", 2000, "B", "2026-11-03", "08:00"),
+        makeTransaction("income", 3000, "C", "2026-11-03", "09:00"),
+        makeTransaction("expense", 4000, null, "2026-11-02", "08:00"),
+        makeTransaction("expense", 5000, "E", "2026-10-30", "08:00"),
     ];
     const result = listTransactions(transactions, "newest", 2);
     assertEquals(result.total_count, 5);

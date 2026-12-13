@@ -93,7 +93,9 @@ export async function defaultWalletId(userId: string): Promise<string> {
     return data.id;
 }
 
-function draftColumns(d: TransactionDraft) {
+function draftColumns(
+    d: Omit<TransactionDraft, "categoryId"> & { categoryId: string | null },
+) {
     return {
         type: d.type,
         amount: d.amount,
@@ -153,11 +155,7 @@ export async function restoreTransaction(t: Transaction): Promise<void> {
         created_at: t.createdAt,
         user_id: userId,
         wallet_id: t.walletId,
-        type: t.type,
-        amount: t.amount,
-        category_id: t.categoryId,
-        transaction_date: t.date,
-        note: t.note,
+        ...draftColumns(t),
     });
     if (error) throw error;
     notifyTransactionsChanged();

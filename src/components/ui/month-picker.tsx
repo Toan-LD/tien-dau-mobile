@@ -2,7 +2,7 @@ import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { BottomSheet } from "@/components/ui/bottom-sheet";
-import { IconButton } from "@/components/ui/icon-button";
+import { PeriodNav } from "@/components/ui/period-nav";
 import { SelectableTile } from "@/components/ui/selectable-tile";
 import { Colors, Spacing } from "@/constants/theme";
 import type { YearMonth } from "@/lib/calendar";
@@ -43,20 +43,17 @@ export function MonthPicker({
 
     return (
         <BottomSheet visible={visible} onClose={onClose} title="Chọn tháng">
-            <View style={styles.yearRow}>
-                <IconButton
-                    name="chevron-back-outline"
-                    onPress={() => setYear((y) => y - 1)}
-                    accessibilityLabel="Năm trước"
-                />
-                <Text style={styles.year}>{year}</Text>
-                <IconButton
-                    name="chevron-forward-outline"
-                    onPress={() => setYear((y) => y + 1)}
-                    disabled={year >= max.year}
-                    accessibilityLabel="Năm sau"
-                />
-            </View>
+            <PeriodNav
+                spread
+                style={styles.header}
+                titleStyle={styles.headerTitle}
+                title={String(year)}
+                onPrev={() => setYear((shownYear) => shownYear - 1)}
+                onNext={() => setYear((shownYear) => shownYear + 1)}
+                nextDisabled={year >= max.year}
+                prevLabel="Năm trước"
+                nextLabel="Năm sau"
+            />
             <View style={styles.grid}>
                 {ROWS.map((row) => (
                     <View key={row[0]} style={styles.row}>
@@ -91,14 +88,8 @@ export function MonthPicker({
 }
 
 const styles = StyleSheet.create({
-    yearRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        paddingHorizontal: Spacing.two,
-        marginBottom: Spacing.three,
-    },
-    year: { fontSize: 16, fontWeight: "600", color: Colors.text },
+    header: { paddingHorizontal: Spacing.two, marginBottom: Spacing.three },
+    headerTitle: { fontSize: 16 },
     grid: { gap: Spacing.two },
     row: { flexDirection: "row", gap: Spacing.two },
     cell: { flex: 1, height: 48 },

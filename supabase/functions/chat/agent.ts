@@ -22,7 +22,7 @@ export const MAX_TOOL_ROUNDS = 5;
 export const GIVE_UP_REPLY =
     "Mình chưa trả lời được câu này, bạn hỏi cụ thể hơn nhé.";
 
-export type RunAgentOptions = {
+type RunAgentOptions = {
     model: ChatModel;
     system: string;
     history: ChatTurn[];

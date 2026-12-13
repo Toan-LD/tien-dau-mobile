@@ -147,11 +147,7 @@ function OptionLabel({
         outputRange: [0, 1, 0],
         extrapolate: "clamp",
     });
-    const plainOpacity = position.interpolate({
-        inputRange: [index - 1, index, index + 1],
-        outputRange: [1, 0, 1],
-        extrapolate: "clamp",
-    });
+    const plainOpacity = Animated.subtract(1, boldOpacity);
 
     return (
         <View>

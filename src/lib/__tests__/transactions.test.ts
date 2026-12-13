@@ -1,4 +1,3 @@
-import { fake } from "@/test-utils/supabase-mock";
 import {
     clearDefaultWalletCache,
     createTransaction,
@@ -8,13 +7,10 @@ import {
     restoreTransaction,
     subscribeTransactionsChanged,
     validateDraft,
-    type Transaction,
     type TransactionDraft,
 } from "@/lib/transactions";
-
-jest.mock("@/lib/supabase", () => ({
-    supabase: jest.requireActual("@/test-utils/supabase-mock").fakeSupabase,
-}));
+import { makeTransaction } from "@/test-utils/fixtures";
+import { fake } from "@/test-utils/supabase-mock";
 
 const draft: TransactionDraft = {
     type: "expense",
@@ -24,17 +20,7 @@ const draft: TransactionDraft = {
     note: null,
 };
 
-const existing: Transaction = {
-    id: "tx-1",
-    type: "expense",
-    amount: 35000,
-    categoryId: "c1",
-    category: { id: "c1", name: "Ăn uống", icon: "restaurant" },
-    note: "phở",
-    date: "2026-11-04",
-    createdAt: "2026-11-04T03:00:00.000Z",
-    walletId: "w1",
-};
+const existing = makeTransaction();
 
 const row = {
     id: "tx-1",
@@ -48,20 +34,17 @@ const row = {
     category: { id: "c1", name: "Ăn uống", icon: "restaurant" },
 };
 
-beforeEach(() => {
-    fake.reset();
-    clearDefaultWalletCache();
-});
+beforeEach(() => clearDefaultWalletCache());
 
 describe("validateDraft", () => {
-    it("rejects bad amounts and empty category", () => {
-        expect(validateDraft({ ...draft, amount: 0 })).not.toBeNull();
-        expect(validateDraft({ ...draft, amount: 1.5 })).not.toBeNull();
-        expect(
-            validateDraft({ ...draft, amount: 1_000_000_000_000 }),
-        ).not.toBeNull();
+    it.each([0, 1.5, 1_000_000_000_000])("rejects the amount %p", (amount) => {
+        expect(validateDraft({ ...draft, amount })).not.toBeNull();
+    });
+
+    it("rejects an empty category", () => {
         expect(validateDraft({ ...draft, categoryId: "" })).not.toBeNull();
     });
+
     it("accepts a valid draft", () => {
         expect(validateDraft(draft)).toBeNull();
         expect(validateDraft({ ...draft, amount: 999_999_999_999 })).toBeNull();
@@ -85,24 +68,24 @@ describe("restoreTransaction", () => {
     });
 
     it("notifies listeners until unsubscribed", async () => {
-        const fn = jest.fn();
-        const off = subscribeTransactionsChanged(fn);
+        const listener = jest.fn();
+        const unsubscribe = subscribeTransactionsChanged(listener);
         await restoreTransaction(existing);
-        expect(fn).toHaveBeenCalledTimes(1);
-        off();
+        expect(listener).toHaveBeenCalledTimes(1);
+        unsubscribe();
         await restoreTransaction(existing);
-        expect(fn).toHaveBeenCalledTimes(1);
+        expect(listener).toHaveBeenCalledTimes(1);
     });
 
     it("does not notify on error", async () => {
-        const fn = jest.fn();
-        const off = subscribeTransactionsChanged(fn);
+        const listener = jest.fn();
+        const unsubscribe = subscribeTransactionsChanged(listener);
         fake.enqueue("transactions", { error: { message: "boom" } });
         await expect(restoreTransaction(existing)).rejects.toMatchObject({
             message: "boom",
         });
-        expect(fn).not.toHaveBeenCalled();
-        off();
+        expect(listener).not.toHaveBeenCalled();
+        unsubscribe();
     });
 });
 
@@ -110,7 +93,7 @@ describe("createTransaction", () => {
     it("uses the earliest active wallet and sets user_id", async () => {
         fake.enqueue("wallets", { data: { id: "w1" } });
         fake.enqueue("transactions", { data: row });
-        const t = await createTransaction(draft);
+        expect(await createTransaction(draft)).toEqual(existing);
         expect(fake.lastInsert).toMatchObject({
             user_id: "user-1",
             wallet_id: "w1",
@@ -120,7 +103,6 @@ describe("createTransaction", () => {
             type: "expense",
             note: null,
         });
-        expect(t).toEqual(existing);
     });
 
     it("caches the wallet per user only", async () => {
@@ -130,7 +112,7 @@ describe("createTransaction", () => {
         await createTransaction(draft);
         await createTransaction(draft);
         expect(
-            fake.callsTo("from").filter(([t]) => t === "wallets"),
+            fake.callsTo("from").filter(([table]) => table === "wallets"),
         ).toHaveLength(1);
 
         fake.userId = "user-2";
@@ -153,11 +135,11 @@ describe("createTransaction", () => {
 
 describe("deleteTransaction and queries", () => {
     it("notifies after delete", async () => {
-        const fn = jest.fn();
-        const off = subscribeTransactionsChanged(fn);
+        const listener = jest.fn();
+        const unsubscribe = subscribeTransactionsChanged(listener);
         await deleteTransaction("tx-1");
-        expect(fn).toHaveBeenCalledTimes(1);
-        off();
+        expect(listener).toHaveBeenCalledTimes(1);
+        unsubscribe();
     });
 
     it("lists a day and maps rows", async () => {

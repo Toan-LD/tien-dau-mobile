@@ -3,24 +3,18 @@ import { formatChange, formatShare, formatVND } from "./money.ts";
 import { formatDate } from "./periods.ts";
 import type { Transaction, TransactionType } from "./types.ts";
 
-function sum(transactions: Transaction[]): number {
-    return transactions.reduce(
+function ofType(transactions: Transaction[], type: TransactionType) {
+    return transactions.filter((transaction) => transaction.type === type);
+}
+
+function totalOf(transactions: Transaction[], type: TransactionType) {
+    return ofType(transactions, type).reduce(
         (runningTotal, transaction) => runningTotal + transaction.amount,
         0,
     );
 }
 
-function ofType(
-    transactions: Transaction[],
-    type: TransactionType,
-): Transaction[] {
-    return transactions.filter((transaction) => transaction.type === type);
-}
-
-function categoryTotals(
-    transactions: Transaction[],
-    type: TransactionType,
-): Map<string, { total: number; count: number }> {
+function categoryTotals(transactions: Transaction[], type: TransactionType) {
     const totals = new Map<string, { total: number; count: number }>();
     for (const transaction of ofType(transactions, type)) {
         const name = transaction.categoryName ?? UNCATEGORIZED;
@@ -32,14 +26,9 @@ function categoryTotals(
     return totals;
 }
 
-export function summarize(transactions: Transaction[]): {
-    expense: string;
-    income: string;
-    balance: string;
-    count: number;
-} {
-    const expense = sum(ofType(transactions, "expense"));
-    const income = sum(ofType(transactions, "income"));
+export function summarize(transactions: Transaction[]) {
+    const expense = totalOf(transactions, "expense");
+    const income = totalOf(transactions, "income");
     return {
         expense: formatVND(expense),
         income: formatVND(income),
@@ -48,20 +37,9 @@ export function summarize(transactions: Transaction[]): {
     };
 }
 
-export function byCategory(
-    transactions: Transaction[],
-    type: TransactionType,
-): {
-    total: string;
-    categories: {
-        name: string;
-        total: string;
-        share: string;
-        count: number;
-    }[];
-} {
+export function byCategory(transactions: Transaction[], type: TransactionType) {
     const totals = categoryTotals(transactions, type);
-    const whole = sum(ofType(transactions, type));
+    const whole = totalOf(transactions, type);
     const categories = [...totals.entries()]
         .sort(([leftName, left], [rightName, right]) =>
             right.total !== left.total
@@ -77,8 +55,6 @@ export function byCategory(
     return { total: formatVND(whole), categories };
 }
 
-type Move = { name: string; difference: number; change: string };
-
 export function compare(
     previous: Transaction[],
     current: Transaction[],
@@ -91,8 +67,8 @@ export function compare(
     biggest_increases?: { name: string; change: string }[];
     biggest_decreases?: { name: string; change: string }[];
 } {
-    const previousTotal = sum(ofType(previous, type));
-    const total = sum(ofType(current, type));
+    const previousTotal = totalOf(previous, type);
+    const total = totalOf(current, type);
     const result = {
         base_total: formatVND(previousTotal),
         total: formatVND(total),
@@ -102,7 +78,7 @@ export function compare(
 
     const before = categoryTotals(previous, type);
     const after = categoryTotals(current, type);
-    const moves: Move[] = [...new Set([...before.keys(), ...after.keys()])]
+    const moves = [...new Set([...before.keys(), ...after.keys()])]
         .map((name) => {
             const beforeTotal = before.get(name)?.total ?? 0;
             const afterTotal = after.get(name)?.total ?? 0;
@@ -113,30 +89,20 @@ export function compare(
             };
         })
         .filter((move) => move.difference !== 0);
-    const top = (list: Move[]) =>
-        list.slice(0, 3).map(({ name, change }) => ({ name, change }));
-    const byName = (left: Move, right: Move) =>
-        left.name.localeCompare(right.name, "vi");
+    const biggest = (direction: 1 | -1) =>
+        moves
+            .filter((move) => move.difference * direction > 0)
+            .sort(
+                (left, right) =>
+                    (right.difference - left.difference) * direction ||
+                    left.name.localeCompare(right.name, "vi"),
+            )
+            .slice(0, 3)
+            .map(({ name, change }) => ({ name, change }));
     return {
         ...result,
-        biggest_increases: top(
-            moves
-                .filter((move) => move.difference > 0)
-                .sort(
-                    (left, right) =>
-                        right.difference - left.difference ||
-                        byName(left, right),
-                ),
-        ),
-        biggest_decreases: top(
-            moves
-                .filter((move) => move.difference < 0)
-                .sort(
-                    (left, right) =>
-                        left.difference - right.difference ||
-                        byName(left, right),
-                ),
-        ),
+        biggest_increases: biggest(1),
+        biggest_decreases: biggest(-1),
     };
 }
 
@@ -144,17 +110,7 @@ export function listTransactions(
     transactions: Transaction[],
     sort: "newest" | "largest",
     limit: number,
-): {
-    total_count: number;
-    shown: number;
-    items: {
-        date: string;
-        kind: "chi" | "thu";
-        category: string;
-        amount: string;
-        note: string | null;
-    }[];
-} {
+) {
     const newestFirst = (left: Transaction, right: Transaction) =>
         right.date.localeCompare(left.date) ||
         right.createdAt.localeCompare(left.createdAt);
@@ -166,10 +122,7 @@ export function listTransactions(
     );
     const items = sorted.slice(0, limit).map((transaction) => ({
         date: formatDate(transaction.date),
-        kind:
-            transaction.type === "expense"
-                ? ("chi" as const)
-                : ("thu" as const),
+        kind: transaction.type === "expense" ? "chi" : "thu",
         category: transaction.categoryName ?? UNCATEGORIZED,
         amount: formatVND(transaction.amount),
         note: transaction.note,
@@ -182,11 +135,7 @@ const REVIEW_LIST_SIZE = 5;
 export function spendingReview(
     previous: Transaction[],
     current: Transaction[],
-): ReturnType<typeof summarize> & {
-    compared_to_previous: ReturnType<typeof compare>;
-    top_categories: ReturnType<typeof byCategory>["categories"];
-    largest_expenses: ReturnType<typeof listTransactions>["items"];
-} {
+) {
     return {
         ...summarize(current),
         compared_to_previous: compare(previous, current, "expense", true),

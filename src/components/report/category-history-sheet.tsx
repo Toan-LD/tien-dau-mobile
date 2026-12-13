@@ -41,7 +41,7 @@ export function CategoryHistorySheet({
     });
     const months = monthlyTotals(query.data ?? [], until);
     const summary = historySummary(months);
-    const trend = movingAverage(months.map((m) => m.total));
+    const trend = movingAverage(months.map((monthTotal) => monthTotal.total));
 
     const [picked, setPicked] = useState<number | null>(null);
     const [wasVisible, setWasVisible] = useState(visible);
@@ -52,7 +52,6 @@ export function CategoryHistorySheet({
     const selected = picked ?? months.length - 1;
     const month = months[selected];
 
-    const isExpense = type === "expense";
     const peak = summary.peak;
     const peakLabel = peak
         ? `Cao nhất · T${peak.month}/${String(peak.year).slice(2)}`
@@ -63,16 +62,12 @@ export function CategoryHistorySheet({
         content = (
             <ActivityIndicator style={styles.state} color={Colors.icon} />
         );
-    } else if (query.isError) {
+    } else if (query.isError || !month) {
         content = (
             <Text style={[styles.state, styles.stateText]}>
-                Không tải được dữ liệu
-            </Text>
-        );
-    } else if (months.length === 0 || !month) {
-        content = (
-            <Text style={[styles.state, styles.stateText]}>
-                Chưa có khoản nào trong mục này
+                {query.isError
+                    ? "Không tải được dữ liệu"
+                    : "Chưa có khoản nào trong mục này"}
             </Text>
         );
     } else {
@@ -118,7 +113,7 @@ export function CategoryHistorySheet({
         <BottomSheet
             visible={visible}
             onClose={onClose}
-            title={`${isExpense ? "Chi" : "Thu"} từ trước tới nay`}
+            title={`${type === "expense" ? "Chi" : "Thu"} từ trước tới nay`}
             deferContent
             bodyStyle={styles.body}
         >

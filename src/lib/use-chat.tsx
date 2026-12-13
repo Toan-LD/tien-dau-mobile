@@ -131,9 +131,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         }
     };
 
-    const dismissDraft = (messageId: string) => {
+    const dismissDraft = (messageId: string) =>
         dispatch({ type: "dismiss", id: messageId });
-    };
 
     return (
         <ChatContext.Provider

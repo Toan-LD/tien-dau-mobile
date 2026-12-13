@@ -32,16 +32,6 @@ function parseRuns(argumentsList: string[]): number {
     return runs;
 }
 
-function includesAll(answer: string, expected: string[]): boolean {
-    const lowerAnswer = answer.toLowerCase();
-    return expected.every((text) => lowerAnswer.includes(text.toLowerCase()));
-}
-
-function includesAny(answer: string, expected: string[]): boolean {
-    const lowerAnswer = answer.toLowerCase();
-    return expected.some((text) => lowerAnswer.includes(text.toLowerCase()));
-}
-
 type Expectation =
     | { kind: "strings"; strings: string[]; mode: "all" | "any" }
     | { kind: "review" }
@@ -119,10 +109,12 @@ function grade(
         return draftsMatch(drafts, expectation.drafts) ? "ĐẠT" : "KHÔNG ĐẠT";
     }
     if (expectation.kind === "review") return "CẦN XEM";
+    const lowerAnswer = answer.toLowerCase();
+    const found = (text: string) => lowerAnswer.includes(text.toLowerCase());
     const passed =
         expectation.mode === "any"
-            ? includesAny(answer, expectation.strings)
-            : includesAll(answer, expectation.strings);
+            ? expectation.strings.some(found)
+            : expectation.strings.every(found);
     return passed ? "ĐẠT" : "KHÔNG ĐẠT";
 }
 
@@ -135,7 +127,16 @@ async function ask(
 ): Promise<Outcome> {
     const { url, publishableKey, token } = connection;
     const startedAt = performance.now();
-    const elapsedSeconds = () => (performance.now() - startedAt) / 1000;
+    const finish = (
+        status: Status,
+        answer: string,
+        drafts: ProposedDraft[] = [],
+    ): Outcome => ({
+        status,
+        answer,
+        drafts,
+        seconds: (performance.now() - startedAt) / 1000,
+    });
     try {
         const response = await fetch(`${url}/functions/v1/chat`, {
             method: "POST",
@@ -153,32 +154,20 @@ async function ask(
         });
         if (response.status !== 200) {
             await response.body?.cancel();
-            return {
-                status: "LỖI",
-                answer: `LỖI ${response.status}`,
-                drafts: [],
-                seconds: elapsedSeconds(),
-            };
+            return finish("LỖI", `LỖI ${response.status}`);
         }
         const body = await response.json();
         const answer = typeof body.reply === "string" ? body.reply : "";
         const drafts: ProposedDraft[] = Array.isArray(body.drafts)
             ? body.drafts
             : [];
-        return {
-            status: grade(question, { answer, drafts }, expectation),
-            answer,
-            drafts,
-            seconds: elapsedSeconds(),
-        };
+        const status = grade(question, { answer, drafts }, expectation);
+        return finish(status, answer, drafts);
     } catch (error) {
-        const name = error instanceof Error ? error.name : "Error";
-        return {
-            status: "LỖI",
-            answer: `LỖI ${name}`,
-            drafts: [],
-            seconds: elapsedSeconds(),
-        };
+        return finish(
+            "LỖI",
+            `LỖI ${error instanceof Error ? error.name : "Error"}`,
+        );
     }
 }
 

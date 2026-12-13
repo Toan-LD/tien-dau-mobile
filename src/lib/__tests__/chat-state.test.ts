@@ -13,19 +13,11 @@ import {
     type ChatState,
     type DraftMessage,
 } from "@/lib/chat-state";
+import { breakfastDraft as breakfast } from "@/test-utils/fixtures";
 
 const question: ChatMessage = { id: "m1", role: "user", text: "Chào" };
 const answer: ChatMessage = { id: "m2", role: "assistant", text: "Chào bạn" };
-
-const breakfast: ChatDraft = {
-    type: "expense",
-    amount: 30000,
-    categoryId: "category-food",
-    categoryName: "Ăn uống",
-    date: "2026-11-06",
-    note: "ăn sáng",
-    replaces: null,
-};
+const partialReply = { id: "m2", text: "Tháng này" };
 
 function draftMessage(
     id: string,
@@ -44,6 +36,10 @@ function draftMessage(
     };
 }
 
+function stateOf(messages: ChatMessage[], pending = false): ChatState {
+    return { messages, pending };
+}
+
 function reply(
     state: ChatState,
     id: string,
@@ -59,34 +55,35 @@ function reply(
 
 describe("chatReducer", () => {
     it("send appends the user message and sets pending", () => {
-        const state = chatReducer(initialChatState, {
-            type: "send",
-            id: "m1",
-            text: "Chào",
-        });
-        expect(state).toEqual({ messages: [question], pending: true });
+        expect(
+            chatReducer(initialChatState, {
+                type: "send",
+                id: "m1",
+                text: "Chào",
+            }),
+        ).toEqual(stateOf([question], true));
     });
 
     it("send while pending keeps the state", () => {
-        const pendingState: ChatState = { messages: [question], pending: true };
-        const state = chatReducer(pendingState, {
-            type: "send",
-            id: "m3",
-            text: "Thêm",
-        });
-        expect(state).toBe(pendingState);
+        const pendingState = stateOf([question], true);
+        expect(
+            chatReducer(pendingState, { type: "send", id: "m3", text: "Thêm" }),
+        ).toBe(pendingState);
     });
 
     it("reply appends the assistant message and clears pending", () => {
-        const state = chatReducer(
-            { messages: [question], pending: true },
-            { type: "reply", id: "m2", text: "Chào bạn", drafts: [] },
-        );
-        expect(state).toEqual({ messages: [question, answer], pending: false });
+        expect(
+            chatReducer(stateOf([question], true), {
+                type: "reply",
+                id: "m2",
+                text: "Chào bạn",
+                drafts: [],
+            }),
+        ).toEqual(stateOf([question, answer]));
     });
 
     it("reply with drafts appends numbered draft messages after the answer", () => {
-        const first = reply({ messages: [question], pending: true }, "a1", [
+        const first = reply(stateOf([question], true), "a1", [
             { id: "d1", draft: breakfast },
             { id: "d2", draft: { ...breakfast, note: "cafe" } },
         ]);
@@ -113,65 +110,47 @@ describe("chatReducer", () => {
     });
 
     it("save flow: open → saving → saved, and saveFail returns to open", () => {
-        const open: ChatState = {
-            messages: [draftMessage("d1", 1)],
-            pending: false,
-        };
-        const saving = chatReducer(open, { type: "saveStart", id: "d1" });
-        expect(saving.messages[0]).toMatchObject({ status: "saving" });
-
-        const saved = chatReducer(saving, {
-            type: "saveDone",
+        const saving = chatReducer(stateOf([draftMessage("d1", 1)]), {
+            type: "saveStart",
             id: "d1",
-            transactionId: "transaction-1",
         });
-        expect(saved.messages[0]).toMatchObject({
-            status: "saved",
-            transactionId: "transaction-1",
-        });
-
-        const failed = chatReducer(saving, { type: "saveFail", id: "d1" });
-        expect(failed.messages[0]).toMatchObject({
-            status: "open",
-            transactionId: null,
-        });
+        expect(saving.messages[0]).toMatchObject({ status: "saving" });
+        expect(
+            chatReducer(saving, {
+                type: "saveDone",
+                id: "d1",
+                transactionId: "transaction-1",
+            }).messages[0],
+        ).toMatchObject({ status: "saved", transactionId: "transaction-1" });
+        expect(
+            chatReducer(saving, { type: "saveFail", id: "d1" }).messages[0],
+        ).toMatchObject({ status: "open", transactionId: null });
     });
 
-    it("saveStart is ignored unless the card is open", () => {
-        for (const status of [
-            "saving",
-            "saved",
-            "dismissed",
-            "replaced",
-        ] as const) {
-            const state: ChatState = {
-                messages: [draftMessage("d1", 1, status)],
-                pending: false,
-            };
+    it.each(["saving", "saved", "dismissed", "replaced"] as const)(
+        "saveStart is ignored when the card is %s",
+        (status) => {
+            const state = stateOf([draftMessage("d1", 1, status)]);
             expect(chatReducer(state, { type: "saveStart", id: "d1" })).toBe(
                 state,
             );
-        }
-    });
+        },
+    );
 
     it("dismiss marks an open card dismissed and leaves other states alone", () => {
-        const open: ChatState = {
-            messages: [draftMessage("d1", 1)],
-            pending: false,
-        };
         expect(
-            chatReducer(open, { type: "dismiss", id: "d1" }).messages[0],
+            chatReducer(stateOf([draftMessage("d1", 1)]), {
+                type: "dismiss",
+                id: "d1",
+            }).messages[0],
         ).toMatchObject({ status: "dismissed" });
-        const saved: ChatState = {
-            messages: [draftMessage("d1", 1, "saved")],
-            pending: false,
-        };
+        const saved = stateOf([draftMessage("d1", 1, "saved")]);
         expect(chatReducer(saved, { type: "dismiss", id: "d1" })).toBe(saved);
     });
 
     it("a draft with replaces closes the open card it replaces", () => {
         const state = reply(
-            { messages: [answer, draftMessage("d1", 1)], pending: true },
+            stateOf([answer, draftMessage("d1", 1)], true),
             "a2",
             [{ id: "d2", draft: { ...breakfast, amount: 35000, replaces: 1 } }],
         );
@@ -183,10 +162,11 @@ describe("chatReducer", () => {
         });
     });
 
-    it("a draft replacing a card that is saving or saved leaves it alone and warns", () => {
-        for (const status of ["saving", "saved"] as const) {
+    it.each(["saving", "saved"] as const)(
+        "a draft replacing a card that is %s leaves it alone and warns",
+        (status) => {
             const state = reply(
-                { messages: [draftMessage("d1", 1, status)], pending: true },
+                stateOf([draftMessage("d1", 1, status)], true),
                 "a2",
                 [{ id: "d2", draft: { ...breakfast, replaces: 1 } }],
             );
@@ -195,12 +175,12 @@ describe("chatReducer", () => {
                 status: "open",
                 previousAlreadySaved: true,
             });
-        }
-    });
+        },
+    );
 
     it("a draft replacing a dismissed or unknown card changes nothing else", () => {
         const state = reply(
-            { messages: [draftMessage("d1", 1, "dismissed")], pending: true },
+            stateOf([draftMessage("d1", 1, "dismissed")], true),
             "a2",
             [
                 { id: "d2", draft: { ...breakfast, replaces: 1 } },
@@ -217,10 +197,9 @@ describe("chatReducer", () => {
     });
 
     it("actions for unknown ids after reset are ignored", () => {
-        const state = chatReducer(
-            { messages: [draftMessage("d1", 1, "saving")], pending: false },
-            { type: "reset" },
-        );
+        const state = chatReducer(stateOf([draftMessage("d1", 1, "saving")]), {
+            type: "reset",
+        });
         expect(
             chatReducer(state, {
                 type: "saveDone",
@@ -234,34 +213,23 @@ describe("chatReducer", () => {
     });
 
     it("replyProgress keeps the growing reply beside the messages while pending", () => {
-        const state = chatReducer(
-            { messages: [question], pending: true },
-            { type: "replyProgress", id: "m2", text: "Tháng này" },
-        );
-        expect(state).toEqual({
-            messages: [question],
-            pending: true,
-            partialReply: { id: "m2", text: "Tháng này" },
-        });
-
-        const longer = chatReducer(state, {
+        const state = chatReducer(stateOf([question], true), {
             type: "replyProgress",
-            id: "m2",
-            text: "Tháng này bạn chi",
+            ...partialReply,
         });
-        expect(longer.partialReply).toEqual({
-            id: "m2",
-            text: "Tháng này bạn chi",
-        });
+        expect(state).toEqual({ ...stateOf([question], true), partialReply });
+        expect(
+            chatReducer(state, {
+                type: "replyProgress",
+                id: "m2",
+                text: "Tháng này bạn chi",
+            }).partialReply,
+        ).toEqual({ id: "m2", text: "Tháng này bạn chi" });
     });
 
     it("replyProgress with empty text removes the partial reply", () => {
         const state = chatReducer(
-            {
-                messages: [question],
-                pending: true,
-                partialReply: { id: "m2", text: "Để mình xem" },
-            },
+            { ...stateOf([question], true), partialReply },
             { type: "replyProgress", id: "m2", text: "" },
         );
         expect(state.partialReply).toBeUndefined();
@@ -269,7 +237,7 @@ describe("chatReducer", () => {
     });
 
     it("replyProgress is ignored when no question is pending", () => {
-        const state: ChatState = { messages: [question], pending: false };
+        const state = stateOf([question]);
         expect(
             chatReducer(state, {
                 type: "replyProgress",
@@ -280,56 +248,44 @@ describe("chatReducer", () => {
     });
 
     it("reply, fail and reset drop the partial reply", () => {
-        const streaming: ChatState = {
-            messages: [question],
-            pending: true,
-            partialReply: { id: "m2", text: "Tháng này" },
-        };
-        expect(
-            chatReducer(streaming, {
+        const streaming = { ...stateOf([question], true), partialReply };
+        const actions: Parameters<typeof chatReducer>[1][] = [
+            {
                 type: "reply",
                 id: "m2",
                 text: "Tháng này bạn chi 0 đ.",
                 drafts: [],
-            }).partialReply,
-        ).toBeUndefined();
-        expect(
-            chatReducer(streaming, {
-                type: "fail",
-                id: "m3",
-                kind: "server",
-                question: "Chào",
-            }).partialReply,
-        ).toBeUndefined();
-        expect(
-            chatReducer(streaming, { type: "reset" }).partialReply,
-        ).toBeUndefined();
+            },
+            { type: "fail", id: "m3", kind: "server", question: "Chào" },
+            { type: "reset" },
+        ];
+        for (const action of actions) {
+            expect(chatReducer(streaming, action).partialReply).toBeUndefined();
+        }
     });
 
     it("saving a card while a reply streams keeps the partial reply", () => {
         const state = chatReducer(
-            {
-                messages: [draftMessage("d1", 1)],
-                pending: true,
-                partialReply: { id: "m2", text: "Tháng này" },
-            },
+            { ...stateOf([draftMessage("d1", 1)], true), partialReply },
             { type: "saveStart", id: "d1" },
         );
-        expect(state.partialReply).toEqual({ id: "m2", text: "Tháng này" });
+        expect(state.partialReply).toEqual(partialReply);
     });
 
     it("fail appends an error message carrying the question", () => {
-        const state = chatReducer(
-            { messages: [question], pending: true },
-            { type: "fail", id: "m2", kind: "network", question: "Chào" },
-        );
-        expect(state).toEqual({
-            messages: [
+        expect(
+            chatReducer(stateOf([question], true), {
+                type: "fail",
+                id: "m2",
+                kind: "network",
+                question: "Chào",
+            }),
+        ).toEqual(
+            stateOf([
                 question,
                 { id: "m2", role: "error", kind: "network", question: "Chào" },
-            ],
-            pending: false,
-        });
+            ]),
+        );
     });
 
     it("retry moves the failed question to the end and sets pending", () => {
@@ -339,59 +295,38 @@ describe("chatReducer", () => {
             text: "Hỏi lại",
         };
         const state = chatReducer(
-            {
-                messages: [
-                    question,
-                    answer,
-                    failedQuestion,
-                    {
-                        id: "m4",
-                        role: "error",
-                        kind: "server",
-                        question: "Hỏi lại",
-                    },
-                ],
-                pending: false,
-            },
+            stateOf([
+                question,
+                answer,
+                failedQuestion,
+                {
+                    id: "m4",
+                    role: "error",
+                    kind: "server",
+                    question: "Hỏi lại",
+                },
+            ]),
             { type: "retry", errorId: "m4" },
         );
-        expect(state).toEqual({
-            messages: [question, answer, failedQuestion],
-            pending: true,
-        });
+        expect(state).toEqual(
+            stateOf([question, answer, failedQuestion], true),
+        );
     });
 
     it("retrying an earlier error keeps later turns before it", () => {
-        const firstQuestion: ChatMessage = {
-            id: "u1",
-            role: "user",
-            text: "một",
-        };
-        const secondQuestion: ChatMessage = {
-            id: "u2",
-            role: "user",
-            text: "hai",
-        };
         const messages: ChatMessage[] = [
-            firstQuestion,
+            { id: "u1", role: "user", text: "một" },
             { id: "e1", role: "error", kind: "network", question: "một" },
-            secondQuestion,
+            { id: "u2", role: "user", text: "hai" },
             { id: "e2", role: "error", kind: "network", question: "hai" },
         ];
-        const state = chatReducer(
-            { messages, pending: false },
-            { type: "retry", errorId: "e1" },
-        );
-        expect(state.messages).toEqual([
-            secondQuestion,
-            messages[3],
-            firstQuestion,
-        ]);
-        expect(state.pending).toBe(true);
+        expect(
+            chatReducer(stateOf(messages), { type: "retry", errorId: "e1" }),
+        ).toEqual(stateOf([messages[2], messages[3], messages[0]], true));
     });
 
     it("retry with an unknown id keeps the state", () => {
-        const state: ChatState = { messages: [question], pending: false };
+        const state = stateOf([question]);
         expect(chatReducer(state, { type: "retry", errorId: "nope" })).toBe(
             state,
         );
@@ -399,43 +334,42 @@ describe("chatReducer", () => {
 
     it("reset returns the initial state", () => {
         expect(
-            chatReducer(
-                { messages: [question, answer], pending: true },
-                { type: "reset" },
-            ),
+            chatReducer(stateOf([question, answer], true), { type: "reset" }),
         ).toEqual(initialChatState);
     });
 });
 
 describe("historyFor", () => {
     it("drops error messages and unanswered user messages", () => {
-        const messages: ChatMessage[] = [
-            question,
-            { id: "m2", role: "error", kind: "server", question: "Chào" },
-            { id: "m3", role: "user", text: "Hỏi lại" },
-            { id: "m4", role: "assistant", text: "Trả lời" },
-            { id: "m5", role: "user", text: "Chưa có trả lời" },
-        ];
-        expect(historyFor(messages)).toEqual([
+        expect(
+            historyFor([
+                question,
+                { id: "m2", role: "error", kind: "server", question: "Chào" },
+                { id: "m3", role: "user", text: "Hỏi lại" },
+                { id: "m4", role: "assistant", text: "Trả lời" },
+                { id: "m5", role: "user", text: "Chưa có trả lời" },
+            ]),
+        ).toEqual([
             { role: "user", content: "Hỏi lại" },
             { role: "assistant", content: "Trả lời" },
         ]);
     });
 
     it("appends one [Thẻ N: ...] line per card with its status", () => {
-        const messages: ChatMessage[] = [
-            question,
-            answer,
-            draftMessage("d1", 1, "saved"),
-            draftMessage("d2", 2, "open"),
-            draftMessage("d3", 3, "saving"),
-            draftMessage("d4", 4, "dismissed"),
-            draftMessage("d5", 5, "replaced"),
-            { id: "u2", role: "user", text: "thêm cafe" },
-            { id: "a2", role: "assistant", text: "Bấm Lưu nhé." },
-            draftMessage("d6", 6, "open", { ...breakfast, note: null }),
-        ];
-        expect(historyFor(messages)).toEqual([
+        expect(
+            historyFor([
+                question,
+                answer,
+                draftMessage("d1", 1, "saved"),
+                draftMessage("d2", 2, "open"),
+                draftMessage("d3", 3, "saving"),
+                draftMessage("d4", 4, "dismissed"),
+                draftMessage("d5", 5, "replaced"),
+                { id: "u2", role: "user", text: "thêm cafe" },
+                { id: "a2", role: "assistant", text: "Bấm Lưu nhé." },
+                draftMessage("d6", 6, "open", { ...breakfast, note: null }),
+            ]),
+        ).toEqual([
             { role: "user", content: "Chào" },
             {
                 role: "assistant",
@@ -457,19 +391,38 @@ describe("historyFor", () => {
     });
 
     it("keeps only the last 10 turns in order", () => {
-        const messages: ChatMessage[] = [];
-        for (let index = 1; index <= 7; index += 1) {
-            messages.push({ id: `u${index}`, role: "user", text: `q${index}` });
-            messages.push({
-                id: `a${index}`,
-                role: "assistant",
-                text: `a${index}`,
-            });
-        }
+        const messages = Array.from({ length: 7 }, (_, index) => [
+            { id: `u${index + 1}`, role: "user", text: `q${index + 1}` },
+            { id: `a${index + 1}`, role: "assistant", text: `a${index + 1}` },
+        ]).flat() as ChatMessage[];
         const history = historyFor(messages);
         expect(history).toHaveLength(10);
         expect(history[0]).toEqual({ role: "user", content: "q3" });
         expect(history[9]).toEqual({ role: "assistant", content: "a7" });
+    });
+});
+
+describe("historyForRetry", () => {
+    it("keeps answered turns that come after the failed question", () => {
+        expect(
+            historyForRetry(
+                [
+                    { id: "u1", role: "user", text: "một" },
+                    {
+                        id: "e1",
+                        role: "error",
+                        kind: "server",
+                        question: "một",
+                    },
+                    { id: "u2", role: "user", text: "hai" },
+                    { id: "a2", role: "assistant", text: "trả lời hai" },
+                ],
+                "e1",
+            ),
+        ).toEqual([
+            { role: "user", content: "hai" },
+            { role: "assistant", content: "trả lời hai" },
+        ]);
     });
 });
 
@@ -492,17 +445,16 @@ describe("describeDraft", () => {
 
 describe("cardsFor", () => {
     it("maps saving to open and keeps the last 20", () => {
-        const messages: ChatMessage[] = [question, answer];
-        for (let number = 1; number <= 22; number += 1) {
-            messages.push(
-                draftMessage(
-                    `d${number}`,
-                    number,
-                    number === 22 ? "saving" : number === 21 ? "saved" : "open",
-                ),
-            );
-        }
-        const cards = cardsFor(messages);
+        const cards = cardsFor([
+            question,
+            answer,
+            ...Array.from({ length: 22 }, (_, index) => {
+                const number = index + 1;
+                const status =
+                    number === 22 ? "saving" : number === 21 ? "saved" : "open";
+                return draftMessage(`d${number}`, number, status);
+            }),
+        ]);
         expect(cards).toHaveLength(20);
         expect(cards[0]).toEqual({ number: 3, status: "open" });
         expect(cards[18]).toEqual({ number: 21, status: "saved" });
@@ -519,31 +471,12 @@ describe("screen copy", () => {
         expect(SUGGESTIONS).toContain("Hôm nay ăn sáng 30k");
         expect(SUGGESTIONS).not.toContain("Hôm qua tôi tiêu những gì?");
     });
-});
 
-describe("ERROR_TEXT", () => {
-    it("uses the fixed Vietnamese sentences", () => {
-        expect(ERROR_TEXT.quota).toBe(
-            "Hôm nay bạn đã hỏi đủ 50 câu. Mai hỏi tiếp nhé.",
-        );
-        expect(ERROR_TEXT.network).toBe(
-            "Không kết nối được. Kiểm tra mạng rồi thử lại.",
-        );
-        expect(ERROR_TEXT.server).toBe("Có lỗi xảy ra, bạn thử lại sau.");
-    });
-});
-
-describe("historyForRetry", () => {
-    it("keeps answered turns that come after the failed question", () => {
-        const messages: ChatMessage[] = [
-            { id: "u1", role: "user", text: "một" },
-            { id: "e1", role: "error", kind: "server", question: "một" },
-            { id: "u2", role: "user", text: "hai" },
-            { id: "a2", role: "assistant", text: "trả lời hai" },
-        ];
-        expect(historyForRetry(messages, "e1")).toEqual([
-            { role: "user", content: "hai" },
-            { role: "assistant", content: "trả lời hai" },
-        ]);
+    it("uses the fixed Vietnamese error sentences", () => {
+        expect(ERROR_TEXT).toMatchObject({
+            quota: "Hôm nay bạn đã hỏi đủ 50 câu. Mai hỏi tiếp nhé.",
+            network: "Không kết nối được. Kiểm tra mạng rồi thử lại.",
+            server: "Có lỗi xảy ra, bạn thử lại sau.",
+        });
     });
 });

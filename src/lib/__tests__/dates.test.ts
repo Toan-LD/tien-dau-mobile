@@ -49,16 +49,12 @@ describe("monthRange", () => {
 });
 
 describe("formatDayTitle", () => {
-    it("labels today and yesterday", () => {
-        expect(formatDayTitle("2026-11-05", "2026-11-05")).toBe(
-            "Hôm nay, 05/11",
-        );
-        expect(formatDayTitle("2026-11-04", "2026-11-05")).toBe(
-            "Hôm qua, 04/11",
-        );
-    });
-    it("uses full date otherwise", () => {
-        expect(formatDayTitle("2026-10-03", "2026-11-05")).toBe("03/10/2026");
+    it.each([
+        ["2026-11-05", "Hôm nay, 05/11"],
+        ["2026-11-04", "Hôm qua, 04/11"],
+        ["2026-10-03", "03/10/2026"],
+    ])("titles %s as %s on 2026-11-05", (date, title) => {
+        expect(formatDayTitle(date, "2026-11-05")).toBe(title);
     });
 });
 
@@ -80,10 +76,8 @@ describe("formatTime", () => {
 });
 
 describe("resolveDate", () => {
-    it("follows today when nothing is picked", () => {
+    it("follows today when nothing is picked, else keeps the picked date", () => {
         expect(resolveDate(null, "2026-11-06")).toBe("2026-11-06");
-    });
-    it("keeps an explicitly picked date", () => {
         expect(resolveDate("2026-11-04", "2026-11-06")).toBe("2026-11-04");
     });
 });

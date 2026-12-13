@@ -39,18 +39,18 @@ export function SortableCategoryList({
     onEdit,
     footer,
 }: Readonly<Props>) {
-    const order = useSharedValue(items.map((c) => c.id));
+    const order = useSharedValue(items.map((category) => category.id));
     const activeId = useSharedValue<string | null>(null);
     const dragY = useSharedValue(0);
     const [dragging, setDragging] = useState(false);
 
     useEffect(() => {
-        order.set(items.map((c) => c.id));
+        order.set(items.map((category) => category.id));
     }, [items, order]);
 
     const drop = (ids: string[]) => {
         setDragging(false);
-        if (ids.some((id, i) => id !== items[i]?.id)) onReorder(ids);
+        if (ids.some((id, index) => id !== items[index]?.id)) onReorder(ids);
     };
 
     return (
@@ -59,10 +59,10 @@ export function SortableCategoryList({
             contentContainerStyle={styles.content}
         >
             <View style={[styles.rows, { height: items.length * ROW_HEIGHT }]}>
-                {items.map((c) => (
+                {items.map((category) => (
                     <Row
-                        key={c.id}
-                        category={c}
+                        key={category.id}
+                        category={category}
                         count={items.length}
                         order={order}
                         activeId={activeId}
@@ -114,10 +114,10 @@ function Row({
             activeId.set(id);
             scheduleOnRN(onStart);
         },
-        onUpdate: (e) => {
+        onUpdate: (event) => {
             if (activeId.get() !== id) return;
             const y = Math.min(
-                Math.max(startY.get() + e.translationY, 0),
+                Math.max(startY.get() + event.translationY, 0),
                 (count - 1) * ROW_HEIGHT,
             );
             dragY.set(y);
@@ -151,7 +151,6 @@ function Row({
 
     return (
         <Animated.View style={[styles.row, position]}>
-            {/* Tapping the row (icon or name) edits the category. */}
             <Pressable
                 onPress={() => onEdit(category)}
                 accessibilityRole="button"

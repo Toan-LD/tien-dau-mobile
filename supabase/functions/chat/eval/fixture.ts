@@ -1,3 +1,4 @@
+import { addDays } from "../../_shared/periods.ts";
 import type {
     CategoryRef,
     Transaction,
@@ -7,7 +8,6 @@ import type {
 export const FIXTURE_DAYS = 120;
 export const DEFAULT_FIXTURE_SEED = 7;
 
-const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 const RENT_AMOUNT = 4_500_000;
 const SALARY_AMOUNT = 18_500_000;
 
@@ -58,19 +58,6 @@ function createRandom(seed: number): () => number {
         mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
         return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
     };
-}
-
-function toIsoDate(milliseconds: number): string {
-    const date = new Date(milliseconds);
-    const pad = (value: number) => String(value).padStart(2, "0");
-    return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
-}
-
-function addDays(date: string, days: number): string {
-    const [year, month, day] = date.split("-").map(Number);
-    return toIsoDate(
-        Date.UTC(year, month - 1, day) + days * MILLISECONDS_PER_DAY,
-    );
 }
 
 export function buildFixture(

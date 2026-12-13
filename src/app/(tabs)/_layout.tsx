@@ -9,26 +9,18 @@ import { ChatProvider } from "@/lib/use-chat";
 
 export const unstable_settings = { anchor: "index" };
 
-type IconName = ComponentProps<typeof Ionicons>["name"];
-type TabIconProps = { focused: boolean; size: number };
-
-function TabIcon({
-    name,
-    focused,
-    size,
-}: Readonly<TabIconProps & { name: IconName }>) {
-    return (
-        <Ionicons
-            name={name}
-            size={size}
-            color={focused ? Colors.text : Colors.textMuted}
-        />
-    );
-}
-
-function tabIcon(name: IconName) {
-    return function TabBarIcon({ focused, size }: TabIconProps) {
-        return <TabIcon name={name} focused={focused} size={size} />;
+function tabIcon(name: ComponentProps<typeof Ionicons>["name"]) {
+    return function TabBarIcon({
+        focused,
+        size,
+    }: Readonly<{ focused: boolean; size: number }>) {
+        return (
+            <Ionicons
+                name={name}
+                size={size}
+                color={focused ? Colors.text : Colors.textMuted}
+            />
+        );
     };
 }
 

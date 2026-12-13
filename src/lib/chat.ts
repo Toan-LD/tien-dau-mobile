@@ -37,9 +37,8 @@ function isPositiveInteger(value: unknown): value is number {
 
 function parseDraft(value: unknown): ChatDraft | null {
     if (typeof value !== "object" || value === null) return null;
-    const record = value as Record<string, unknown>;
     const { type, amount, categoryId, categoryName, date, note, replaces } =
-        record;
+        value as Record<string, unknown>;
     if (type !== "expense" && type !== "income") return null;
     if (!isPositiveInteger(amount) || amount > MAX_AMOUNT) return null;
     if (typeof categoryId !== "string" || categoryId === "") return null;
@@ -65,12 +64,6 @@ export function cleanReply(text: string): string {
         .trim();
 }
 
-type ResponseBody = {
-    getReader(): {
-        read(): Promise<{ done: boolean; value?: Uint8Array }>;
-    };
-};
-
 function answerFrom(body: {
     reply: string;
     remaining: number;
@@ -85,7 +78,7 @@ function answerFrom(body: {
 }
 
 async function readStreamedAnswer(
-    body: ResponseBody,
+    body: ReadableStream<Uint8Array>,
     onPartialReply?: (text: string) => void,
 ): Promise<AskResult> {
     const reader = body.getReader();

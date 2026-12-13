@@ -7,11 +7,7 @@ import {
     monthQuery,
     transactionQuery,
 } from "@/lib/queries";
-import type { Transaction } from "@/lib/transactions";
-
-jest.mock("@/lib/supabase", () => ({
-    supabase: jest.requireActual("@/test-utils/supabase-mock").fakeSupabase,
-}));
+import { makeTransaction } from "@/test-utils/fixtures";
 
 // gcTime Infinity: no 5-minute cleanup timer, so Jest can exit.
 function newClient() {
@@ -20,26 +16,12 @@ function newClient() {
     });
 }
 
-function tx(id: string, date: string): Transaction {
-    return {
-        id,
-        type: "expense",
-        amount: 1000,
-        categoryId: null,
-        category: null,
-        note: null,
-        date,
-        createdAt: `${date}T03:00:00.000Z`,
-        walletId: "w1",
-    };
-}
-
 describe("findCachedTransaction", () => {
     it("finds a row in a cached day list", () => {
         const client = newClient();
         client.setQueryData(dayQuery("2026-11-05").queryKey, [
-            tx("a", "2026-11-05"),
-            tx("b", "2026-11-05"),
+            makeTransaction({ id: "a", date: "2026-11-05" }),
+            makeTransaction({ id: "b", date: "2026-11-05" }),
         ]);
         expect(findCachedTransaction(client, "b")?.id).toBe("b");
     });
@@ -47,7 +29,7 @@ describe("findCachedTransaction", () => {
     it("also looks in cached month lists", () => {
         const client = newClient();
         client.setQueryData(monthQuery(2026, 10).queryKey, [
-            tx("m", "2026-10-02"),
+            makeTransaction({ id: "m", date: "2026-10-02" }),
         ]);
         expect(findCachedTransaction(client, "m")?.date).toBe("2026-10-02");
     });
@@ -64,28 +46,28 @@ it("keeps the edit-screen query out of the transactions group", () => {
 });
 
 describe("isWaitingForData", () => {
-    const q = (o: Partial<Parameters<typeof isWaitingForData>[0]>) => ({
-        isFetching: false,
-        isPlaceholderData: false,
-        data: undefined as unknown,
-        ...o,
-    });
-
-    it("is true while loading something not on screen yet", () => {
-        expect(isWaitingForData(q({ isFetching: true }))).toBe(true);
+    it.each([
+        ["loading something not on screen yet", { isFetching: true }, true],
+        [
+            "loading a new period behind placeholder data",
+            { isFetching: true, isPlaceholderData: true, data: [] },
+            true,
+        ],
+        [
+            "a quiet refresh of data already shown",
+            { isFetching: true, data: [] },
+            false,
+        ],
+        ["nothing loading with data", { data: [] }, false],
+        ["nothing loading without data", {}, false],
+    ])("%s → %p", (_name, query, expected) => {
         expect(
-            isWaitingForData(
-                q({ isFetching: true, isPlaceholderData: true, data: [] }),
-            ),
-        ).toBe(true);
-    });
-
-    it("is false for a quiet refresh of data already shown", () => {
-        expect(isWaitingForData(q({ isFetching: true, data: [] }))).toBe(false);
-    });
-
-    it("is false when nothing is loading", () => {
-        expect(isWaitingForData(q({ data: [] }))).toBe(false);
-        expect(isWaitingForData(q({}))).toBe(false);
+            isWaitingForData({
+                isFetching: false,
+                isPlaceholderData: false,
+                data: undefined,
+                ...query,
+            }),
+        ).toBe(expected);
     });
 });

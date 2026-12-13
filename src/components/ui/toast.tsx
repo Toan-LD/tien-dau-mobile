@@ -25,14 +25,14 @@ type ToastOptions = {
     durationMs?: number;
 };
 
-type ToastContextValue = { show(opts: ToastOptions): void };
+type ToastContextValue = { show(options: ToastOptions): void };
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
 export function useToast(): ToastContextValue {
-    const ctx = useContext(ToastContext);
-    if (!ctx) throw new Error("useToast must be used inside ToastProvider");
-    return ctx;
+    const context = useContext(ToastContext);
+    if (!context) throw new Error("useToast must be used inside ToastProvider");
+    return context;
 }
 
 export function ToastProvider({
@@ -60,17 +60,19 @@ export function ToastProvider({
     }, [clearTimer, opacity]);
 
     const show = useCallback(
-        (opts: ToastOptions) => {
+        (options: ToastOptions) => {
             clearTimer();
-            setToast(opts);
+            setToast(options);
             Animated.timing(opacity, {
                 toValue: 1,
                 duration: FADE_MS,
                 useNativeDriver: true,
             }).start();
             const duration =
-                opts.durationMs ??
-                (opts.actionLabel ? ACTION_DURATION_MS : DEFAULT_DURATION_MS);
+                options.durationMs ??
+                (options.actionLabel
+                    ? ACTION_DURATION_MS
+                    : DEFAULT_DURATION_MS);
             timer.current = setTimeout(hide, duration);
         },
         [clearTimer, hide, opacity],

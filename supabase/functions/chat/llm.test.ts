@@ -1,4 +1,5 @@
 import { assertEquals, assertRejects } from "@std/assert";
+import type { ChatModel } from "./agent.ts";
 import { openAIModel } from "./llm.ts";
 
 const COMPLETION = {
@@ -39,6 +40,19 @@ function modelWith(fetch: typeof globalThis.fetch) {
     });
 }
 
+function sayHello(
+    model: ChatModel,
+    signal = new AbortController().signal,
+    onTextDelta?: (text: string) => void,
+) {
+    return model.complete(
+        [{ role: "user", content: "chào" }],
+        [],
+        signal,
+        onTextDelta,
+    );
+}
+
 Deno.test("openAIModel gọi lại khi nhà cung cấp treo một lượt", async () => {
     let attempts = 0;
     const model = modelWith((_input, init) => {
@@ -47,11 +61,7 @@ Deno.test("openAIModel gọi lại khi nhà cung cấp treo một lượt", asyn
         return Promise.resolve(completionResponse());
     });
 
-    const reply = await model.complete(
-        [{ role: "user", content: "chào" }],
-        [],
-        new AbortController().signal,
-    );
+    const reply = await sayHello(model);
 
     assertEquals(reply.content, "Xin chào");
     assertEquals(attempts, 2);
@@ -64,13 +74,7 @@ Deno.test("openAIModel bỏ cuộc sau một lượt gọi lại", async () => {
         return stalledUntilAborted(init!.signal!);
     });
 
-    await assertRejects(() =>
-        model.complete(
-            [{ role: "user", content: "chào" }],
-            [],
-            new AbortController().signal,
-        ),
-    );
+    await assertRejects(() => sayHello(model));
     assertEquals(attempts, 2);
 });
 
@@ -83,13 +87,7 @@ Deno.test("openAIModel dừng ngay khi yêu cầu bị huỷ", async () => {
         return stalledUntilAborted(init!.signal!);
     });
 
-    await assertRejects(() =>
-        model.complete(
-            [{ role: "user", content: "chào" }],
-            [],
-            controller.signal,
-        ),
-    );
+    await assertRejects(() => sayHello(model, controller.signal));
     assertEquals(attempts, 1);
 });
 
@@ -132,6 +130,10 @@ function streamChunk(delta: unknown) {
     };
 }
 
+function toolCallChunk(toolCall: Record<string, unknown>) {
+    return streamChunk({ tool_calls: [{ index: 0, ...toolCall }] });
+}
+
 Deno.test(
     "openAIModel đọc luồng: báo từng đoạn chữ và trả đủ câu trả lời",
     async () => {
@@ -148,11 +150,8 @@ Deno.test(
         });
         const textDeltas: string[] = [];
 
-        const reply = await model.complete(
-            [{ role: "user", content: "chào" }],
-            [],
-            new AbortController().signal,
-            (text) => textDeltas.push(text),
+        const reply = await sayHello(model, undefined, (text) =>
+            textDeltas.push(text),
         );
 
         assertEquals(textDeltas, ["Xin ", "chào"]);
@@ -169,42 +168,20 @@ Deno.test(
             Promise.resolve(
                 streamResponse([
                     streamChunk({ role: "assistant", content: null }),
-                    streamChunk({
-                        tool_calls: [
-                            {
-                                index: 0,
-                                id: "call-1",
-                                type: "function",
-                                function: {
-                                    name: "get_summary",
-                                    arguments: "",
-                                },
-                            },
-                        ],
+                    toolCallChunk({
+                        id: "call-1",
+                        type: "function",
+                        function: { name: "get_summary", arguments: "" },
                     }),
-                    streamChunk({
-                        tool_calls: [
-                            { index: 0, function: { arguments: '{"period":' } },
-                        ],
-                    }),
-                    streamChunk({
-                        tool_calls: [
-                            {
-                                index: 0,
-                                function: { arguments: '"this_month"}' },
-                            },
-                        ],
-                    }),
+                    toolCallChunk({ function: { arguments: '{"period":' } }),
+                    toolCallChunk({ function: { arguments: '"this_month"}' } }),
                 ]),
             ),
         );
         const textDeltas: string[] = [];
 
-        const reply = await model.complete(
-            [{ role: "user", content: "tháng này chi bao nhiêu" }],
-            [],
-            new AbortController().signal,
-            (text) => textDeltas.push(text),
+        const reply = await sayHello(model, undefined, (text) =>
+            textDeltas.push(text),
         );
 
         assertEquals(textDeltas, []);
@@ -242,11 +219,8 @@ Deno.test(
         });
         const textDeltas: string[] = [];
 
-        const reply = await model.complete(
-            [{ role: "user", content: "chào" }],
-            [],
-            new AbortController().signal,
-            (text) => textDeltas.push(text),
+        const reply = await sayHello(model, undefined, (text) =>
+            textDeltas.push(text),
         );
 
         assertEquals(reply.content, "Xin chào");
@@ -271,15 +245,10 @@ Deno.test(
         });
         const textDeltas: string[] = [];
 
-        const pending = model.complete(
-            [{ role: "user", content: "chào" }],
-            [],
-            controller.signal,
-            (text) => {
-                textDeltas.push(text);
-                setTimeout(() => controller.abort(new Error("hết giờ")), 120);
-            },
-        );
+        const pending = sayHello(model, controller.signal, (text) => {
+            textDeltas.push(text);
+            setTimeout(() => controller.abort(new Error("hết giờ")), 120);
+        });
 
         await assertRejects(() => pending);
         assertEquals(textDeltas, ["Xin "]);

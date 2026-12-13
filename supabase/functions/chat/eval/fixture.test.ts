@@ -21,13 +21,6 @@ const categories: CategoryRef[] = [
     type: type as CategoryRef["type"],
 }));
 
-function daysBefore(date: string, days: number): string {
-    const [year, month, day] = date.split("-").map(Number);
-    return new Date(Date.UTC(year, month - 1, day - days))
-        .toISOString()
-        .slice(0, 10);
-}
-
 Deno.test("cùng ngày và seed thì cho cùng kết quả", () => {
     assertEquals(
         buildFixture(TODAY, categories),
@@ -43,7 +36,7 @@ Deno.test("seed khác thì cho kết quả khác", () => {
 });
 
 Deno.test("mọi ngày nằm trong 120 ngày tính tới hôm nay", () => {
-    const earliest = daysBefore(TODAY, 119);
+    const earliest = "2026-07-10";
     for (const transaction of buildFixture(TODAY, categories)) {
         assert(transaction.date >= earliest && transaction.date <= TODAY);
     }
@@ -51,8 +44,9 @@ Deno.test("mọi ngày nằm trong 120 ngày tính tới hôm nay", () => {
 
 Deno.test("có khoản hôm qua và trong tuần trước", () => {
     const transactions = buildFixture(TODAY, categories);
-    const yesterday = daysBefore(TODAY, 1);
-    assert(transactions.some((transaction) => transaction.date === yesterday));
+    assert(
+        transactions.some((transaction) => transaction.date === "2026-11-05"),
+    );
     assert(
         transactions.some(
             (transaction) =>

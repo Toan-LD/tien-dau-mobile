@@ -21,22 +21,18 @@ export function useTransaction(id: string): Transaction | null {
         ...transactionQuery(id),
         placeholderData: () => findCachedTransaction(queryClient, id),
     });
-    const tx = query.data ?? null;
+    const transaction = query.data ?? null;
     const failed = query.isError;
-    const missing = query.isSuccess && !query.isPlaceholderData && !tx;
+    const deletedElsewhere =
+        query.isSuccess && !query.isPlaceholderData && !transaction;
 
     useEffect(() => {
-        if (!focused) return;
-        if (failed) {
-            toast.show({ message: "Không tải được khoản này" });
-            router.back();
-        } else if (missing) {
-            // Deleted somewhere else.
-            router.back();
-        }
-    }, [focused, failed, missing, router, toast]);
+        if (!focused || !(failed || deletedElsewhere)) return;
+        if (failed) toast.show({ message: "Không tải được khoản này" });
+        router.back();
+    }, [focused, failed, deletedElsewhere, router, toast]);
 
-    return tx;
+    return transaction;
 }
 
 const REFLOW = LayoutAnimation.create(
@@ -49,11 +45,11 @@ export function useDeleteTransaction() {
     const toast = useToast();
     const queryClient = useQueryClient();
 
-    return (tx: Transaction) => {
+    return (transaction: Transaction) => {
         LayoutAnimation.configureNext(REFLOW);
-        removeCachedTransaction(queryClient, tx.id);
-        void deleteWithUndo(tx, toast, () => {}).then((ok) => {
-            if (!ok)
+        removeCachedTransaction(queryClient, transaction.id);
+        void deleteWithUndo(transaction, toast, () => {}).then((deleted) => {
+            if (!deleted)
                 void queryClient.invalidateQueries({
                     queryKey: ["transactions"],
                 });

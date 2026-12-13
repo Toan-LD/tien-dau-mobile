@@ -21,7 +21,7 @@ export function CategoryBars({
     onSelect,
 }: Readonly<Props>) {
     const max = items.length > 0 ? items[0].total : 0;
-    const sum = items.reduce((s, c) => s + c.total, 0);
+    const sum = items.reduce((total, item) => total + item.total, 0);
 
     return (
         <View style={styles.section}>

@@ -28,9 +28,6 @@ export const supabase = createClient<Database>(url, key, {
 });
 
 AppState.addEventListener("change", (state) => {
-    if (state === "active") {
-        void supabase.auth.startAutoRefresh();
-    } else {
-        void supabase.auth.stopAutoRefresh();
-    }
+    if (state === "active") void supabase.auth.startAutoRefresh();
+    else void supabase.auth.stopAutoRefresh();
 });

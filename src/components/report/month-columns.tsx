@@ -49,13 +49,17 @@ type Props = {
 function barPath(x: number, height: number): string {
     "worklet";
     if (height <= 0) return `M${x} ${BASELINE}Z`;
-    const r = Math.min(RADIUS, height, BAR / 2);
+    const corner = Math.min(RADIUS, height, BAR / 2);
     const top = BASELINE - height;
     return (
-        `M${x} ${BASELINE}V${top + r}Q${x} ${top} ${x + r} ${top}` +
-        `H${x + BAR - r}Q${x + BAR} ${top} ${x + BAR} ${top + r}` +
+        `M${x} ${BASELINE}V${top + corner}Q${x} ${top} ${x + corner} ${top}` +
+        `H${x + BAR - corner}Q${x + BAR} ${top} ${x + BAR} ${top + corner}` +
         `V${BASELINE}Z`
     );
+}
+
+function monthKey(month: MonthTotal): string {
+    return `${month.year}-${month.month}`;
 }
 
 export function MonthColumns({
@@ -74,16 +78,20 @@ export function MonthColumns({
     }, [drawKey, progress]);
 
     const max = Math.max(
-        months.reduce((m, x) => Math.max(m, x.total), 0),
-        trend.reduce((m, v) => Math.max(m, v), 0),
+        ...months.map((monthTotal) => monthTotal.total),
+        ...trend,
+        0,
     );
     const ticks = niceTicks(max);
     const top = ticks.at(-1) ?? 1;
     const y = (value: number) => BASELINE - (value / top) * PLOT_HEIGHT;
     const width = months.length * COLUMN;
-    const centerX = (i: number) => i * COLUMN + COLUMN / 2;
+    const centerX = (index: number) => index * COLUMN + COLUMN / 2;
     const trendPath = trend
-        .map((v, i) => `${i === 0 ? "M" : "L"}${centerX(i)} ${y(v)}`)
+        .map(
+            (value, index) =>
+                `${index === 0 ? "M" : "L"}${centerX(index)} ${y(value)}`,
+        )
         .join("");
 
     return (
@@ -103,13 +111,13 @@ export function MonthColumns({
 
             <View style={styles.chart}>
                 <View style={styles.axis}>
-                    {ticks.map((t) => (
+                    {ticks.map((tick) => (
                         <Text
-                            key={t}
-                            style={[styles.tick, { top: y(t) - 7 }]}
+                            key={tick}
+                            style={[styles.tick, { top: y(tick) - 7 }]}
                             numberOfLines={1}
                         >
-                            {t === 0 ? "0" : formatCompactVND(t)}
+                            {tick === 0 ? "0" : formatCompactVND(tick)}
                         </Text>
                     ))}
                 </View>
@@ -124,61 +132,61 @@ export function MonthColumns({
                 >
                     <View>
                         <Svg width={width} height={SVG_HEIGHT}>
-                            {ticks.map((t) => (
+                            {ticks.map((tick) => (
                                 <Line
-                                    key={t}
+                                    key={tick}
                                     x1={0}
                                     x2={width}
-                                    y1={y(t)}
-                                    y2={y(t)}
+                                    y1={y(tick)}
+                                    y2={y(tick)}
                                     stroke={
-                                        t === 0
+                                        tick === 0
                                             ? Colors.textMuted
                                             : Colors.border
                                     }
                                     strokeWidth={1}
                                 />
                             ))}
-                            {months.map((m, i) => (
+                            {months.map((month, index) => (
                                 <Bar
-                                    key={`${m.year}-${m.month}`}
-                                    x={centerX(i) - BAR / 2}
-                                    height={(m.total / top) * PLOT_HEIGHT}
-                                    hasValue={m.total > 0}
-                                    dimmed={i !== selected}
+                                    key={monthKey(month)}
+                                    x={centerX(index) - BAR / 2}
+                                    height={(month.total / top) * PLOT_HEIGHT}
+                                    hasValue={month.total > 0}
+                                    dimmed={index !== selected}
                                     progress={progress}
                                 />
                             ))}
                             <TrendLine d={trendPath} progress={progress} />
-                            {months.map((m, i) => (
+                            {months.map((month, index) => (
                                 <Dot
-                                    key={`${m.year}-${m.month}`}
-                                    cx={centerX(i)}
-                                    cy={y(trend[i] ?? 0)}
-                                    selected={i === selected}
+                                    key={monthKey(month)}
+                                    cx={centerX(index)}
+                                    cy={y(trend[index] ?? 0)}
+                                    selected={index === selected}
                                     progress={progress}
                                 />
                             ))}
                         </Svg>
 
                         <View style={styles.labels}>
-                            {months.map((m, i) => (
+                            {months.map((month, index) => (
                                 <View
-                                    key={`${m.year}-${m.month}`}
+                                    key={monthKey(month)}
                                     style={styles.label}
                                 >
                                     <Text
                                         style={[
                                             styles.month,
-                                            i === selected &&
+                                            index === selected &&
                                                 styles.monthSelected,
                                         ]}
                                     >
-                                        T{m.month}
+                                        T{month.month}
                                     </Text>
                                     <Text style={styles.year}>
-                                        {i === 0 || m.month === 1
-                                            ? m.year
+                                        {index === 0 || month.month === 1
+                                            ? month.year
                                             : " "}
                                     </Text>
                                 </View>
@@ -187,15 +195,15 @@ export function MonthColumns({
 
                         {/* Tap targets: the whole column, not just the bar. */}
                         <View style={styles.hits}>
-                            {months.map((m, i) => (
+                            {months.map((month, index) => (
                                 <Pressable
-                                    key={`${m.year}-${m.month}`}
-                                    onPress={() => onSelect(i)}
+                                    key={monthKey(month)}
+                                    onPress={() => onSelect(index)}
                                     accessibilityRole="button"
                                     accessibilityState={{
-                                        selected: i === selected,
+                                        selected: index === selected,
                                     }}
-                                    accessibilityLabel={`Tháng ${m.month}/${m.year}`}
+                                    accessibilityLabel={`Tháng ${month.month}/${month.year}`}
                                     style={styles.hit}
                                 />
                             ))}

@@ -46,9 +46,8 @@ export type ToolContext = {
     loadTransactions(start: string, end: string): Promise<Transaction[]>;
 };
 
-export const MAX_DRAFTS_PER_REPLY = 5;
-export const MAX_NOTE_LENGTH = 200;
-
+const MAX_DRAFTS_PER_REPLY = 5;
+const MAX_NOTE_LENGTH = 200;
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 20;
 
@@ -58,555 +57,474 @@ const ENTRY_DATE_FORMS =
 const DRAFT_NOTE_FOR_REPLY =
     "Thẻ nháp đã hiện cho người dùng; họ cần bấm Lưu để ghi. Đừng nói là đã ghi.";
 
-const PERIOD_FORMS =
-    "today, yesterday, this_week, last_week, this_month, last_month, this_year, YYYY-MM (một tháng), YYYY-MM-DD (một ngày), YYYY-MM-DD..YYYY-MM-DD (một khoảng)";
-
-const PERIOD_DESCRIPTION = `Khoảng thời gian, một trong: ${PERIOD_FORMS}. Tuần bắt đầu từ thứ Hai. Không tự tính ngày: dùng dạng có sẵn khi được.`;
-
-const TYPE_ENUM = ["expense", "income"];
+const PERIOD_DESCRIPTION =
+    "Khoảng thời gian, một trong: today, yesterday, this_week, last_week, this_month, last_month, this_year, YYYY-MM (một tháng), YYYY-MM-DD (một ngày), YYYY-MM-DD..YYYY-MM-DD (một khoảng). Tuần bắt đầu từ thứ Hai. Không tự tính ngày: dùng dạng có sẵn khi được.";
 
 const CATEGORY_DESCRIPTION =
     'Tên mục như người dùng thấy (ví dụ "Ăn uống"); không phân biệt hoa thường và dấu. "Không phân loại" là các khoản chưa có mục.';
 
-export const TOOL_DEFINITIONS: ChatCompletionTool[] = [
-    {
-        type: "function",
-        function: {
-            name: "get_summary",
-            description:
-                "Tổng chi, tổng thu, số còn lại (thu trừ chi) và số khoản trong một khoảng thời gian. Dùng cho câu hỏi tổng quát như 'tháng này tiêu bao nhiêu', 'còn lại bao nhiêu'.",
-            parameters: {
-                type: "object",
-                properties: {
-                    period: { type: "string", description: PERIOD_DESCRIPTION },
-                },
-                required: ["period"],
-            },
-        },
-    },
-    {
-        type: "function",
-        function: {
-            name: "get_by_category",
-            description:
-                "Tổng tiền, phần trăm và số khoản của từng mục chi hoặc thu trong một khoảng thời gian, sắp từ lớn tới nhỏ. Dùng cho câu hỏi như 'tiêu nhiều nhất vào đâu', 'mục nào chiếm bao nhiêu'.",
-            parameters: {
-                type: "object",
-                properties: {
-                    period: { type: "string", description: PERIOD_DESCRIPTION },
-                    type: {
-                        type: "string",
-                        enum: TYPE_ENUM,
-                        description: "expense là chi, income là thu.",
-                    },
-                },
-                required: ["period", "type"],
-            },
-        },
-    },
-    {
-        type: "function",
-        function: {
-            name: "compare_periods",
-            description:
-                "So sánh tổng chi hoặc thu của hai khoảng thời gian; `base_period` là kỳ để so (thường là kỳ trước), `period` là kỳ đang hỏi. Trả về tổng của hai kỳ, chênh lệch và phần trăm. Không truyền `category` thì kèm các mục tăng, giảm nhiều nhất; truyền `category` thì chỉ so riêng mục đó.",
-            parameters: {
-                type: "object",
-                properties: {
-                    base_period: {
-                        type: "string",
-                        description: `Kỳ để so (thường là kỳ trước). ${PERIOD_DESCRIPTION}`,
-                    },
-                    period: {
-                        type: "string",
-                        description: `Kỳ đang hỏi. ${PERIOD_DESCRIPTION}`,
-                    },
-                    type: {
-                        type: "string",
-                        enum: TYPE_ENUM,
-                        description: "expense là chi, income là thu.",
-                    },
-                    category: {
-                        type: "string",
-                        description: `Không bắt buộc: chỉ so riêng một mục. ${CATEGORY_DESCRIPTION}`,
-                    },
-                },
-                required: ["base_period", "period", "type"],
-            },
-        },
-    },
-    {
-        type: "function",
-        function: {
-            name: "list_transactions",
-            description:
-                "Liệt kê từng khoản chi/thu cụ thể (ngày, mục, số tiền, mô tả) trong một khoảng thời gian, kèm tổng số khoản khớp. Dùng khi người dùng hỏi khoản cụ thể như 'khoản lớn nhất', 'các lần mua cà phê', 'mấy khoản gần đây'.",
-            parameters: {
-                type: "object",
-                properties: {
-                    period: { type: "string", description: PERIOD_DESCRIPTION },
-                    type: {
-                        type: "string",
-                        enum: TYPE_ENUM,
-                        description:
-                            "Không bắt buộc: expense là chi, income là thu. Bỏ trống thì lấy cả hai.",
-                    },
-                    category: {
-                        type: "string",
-                        description: `Không bắt buộc: chỉ lấy một mục. ${CATEGORY_DESCRIPTION}`,
-                    },
-                    sort: {
-                        type: "string",
-                        enum: ["newest", "largest"],
-                        description:
-                            "newest là mới nhất trước (mặc định), largest là số tiền lớn nhất trước.",
-                    },
-                    limit: {
-                        type: "integer",
-                        description: `Số khoản tối đa trả về, mặc định ${DEFAULT_LIMIT}, tối đa ${MAX_LIMIT}.`,
-                    },
-                },
-                required: ["period"],
-            },
-        },
-    },
-    {
-        type: "function",
-        function: {
-            name: "get_spending_review",
-            description:
-                "Tổng quan chi tiêu của một khoảng thời gian trong một lần gọi: tổng chi, tổng thu, số còn lại; so với cùng kỳ trước đó (`previous_period`, server tự chọn) kèm các mục tăng, giảm nhiều nhất; năm mục chi lớn nhất kèm phần trăm và số khoản; năm khoản chi lớn nhất. Dùng khi người dùng xin nhận xét, lời khuyên, hoặc hỏi chung như 'tháng này tôi tiêu thế nào', 'nên bớt ở đâu', 'làm sao tiết kiệm'.",
-            parameters: {
-                type: "object",
-                properties: {
-                    period: { type: "string", description: PERIOD_DESCRIPTION },
-                },
-                required: ["period"],
-            },
-        },
-    },
-    {
-        type: "function",
-        function: {
-            name: "list_categories",
-            description:
-                "Danh sách tên các mục chi và thu của người dùng. Dùng khi người dùng hỏi có những mục nào, hoặc khi cần biết tên mục đúng.",
-            parameters: {
-                type: "object",
-                properties: {
-                    type: {
-                        type: "string",
-                        enum: TYPE_ENUM,
-                        description:
-                            "Không bắt buộc: expense là mục chi, income là mục thu. Bỏ trống thì trả cả hai.",
-                    },
-                },
-                required: [],
-            },
-        },
-    },
-    {
-        type: "function",
-        function: {
-            name: "propose_transaction",
-            description:
-                "Soạn một thẻ nháp ghi khoản chi/thu để người dùng xem lại và bấm Lưu. Không ghi gì cả. Gọi một lần cho mỗi khoản; tối đa 5 thẻ mỗi câu trả lời. Chỉ gọi khi người dùng nhờ ghi, hoặc đang trả lời/sửa khoản vừa bàn.",
-            parameters: {
-                type: "object",
-                properties: {
-                    type: {
-                        type: "string",
-                        enum: TYPE_ENUM,
-                        description: "expense là chi, income là thu.",
-                    },
-                    amount: {
-                        type: "string",
-                        description:
-                            'Số tiền đúng như người dùng gõ, ví dụ "30k", "1tr2", "30.000"; không tự đổi.',
-                    },
-                    category: {
-                        type: "string",
-                        description:
-                            'Tên một mục có sẵn cùng loại, khớp nhất với khoản (ví dụ "Ăn uống"); không phân biệt hoa thường và dấu. Không dùng "Không phân loại".',
-                    },
-                    date: {
-                        type: "string",
-                        description: `Ngày của khoản, một trong: ${ENTRY_DATE_FORMS}. Người dùng không nói ngày thì bỏ trống. Không tự tính ngày, năm hay tháng.`,
-                    },
-                    note: {
-                        type: "string",
-                        description:
-                            'Mô tả ngắn, là phần người dùng nói về khoản đó ("ăn sáng"), không phải cả câu. Không có thì bỏ trống.',
-                    },
-                    replaces: {
-                        type: "integer",
-                        description:
-                            "Số của thẻ đang sửa, lấy từ dòng [Thẻ N: ...] trong lịch sử. Chỉ truyền khi người dùng sửa một thẻ đã soạn.",
-                    },
-                },
-                required: ["type", "amount", "category"],
-            },
-        },
-    },
-];
+const PERIOD_PROPERTY = { type: "string", description: PERIOD_DESCRIPTION };
 
-type Parsed<Value> = { ok: true; value: Value } | { ok: false; error: string };
-type Arguments = Record<string, unknown>;
+const TYPE_PROPERTY = {
+    type: "string",
+    enum: ["expense", "income"],
+    description: "expense là chi, income là thu.",
+};
 
-function fail(error: string): { ok: false; error: string } {
-    return { ok: false, error };
+function tool(
+    name: string,
+    description: string,
+    properties: Record<string, object>,
+    required: string[],
+): ChatCompletionTool {
+    return {
+        type: "function",
+        function: {
+            name,
+            description,
+            parameters: { type: "object", properties, required },
+        },
+    };
 }
 
-function parseArguments(rawArguments: string): Parsed<Arguments> {
+export const TOOL_DEFINITIONS: ChatCompletionTool[] = [
+    tool(
+        "get_summary",
+        "Tổng chi, tổng thu, số còn lại (thu trừ chi) và số khoản trong một khoảng thời gian. Dùng cho câu hỏi tổng quát như 'tháng này tiêu bao nhiêu', 'còn lại bao nhiêu'.",
+        { period: PERIOD_PROPERTY },
+        ["period"],
+    ),
+    tool(
+        "get_by_category",
+        "Tổng tiền, phần trăm và số khoản của từng mục chi hoặc thu trong một khoảng thời gian, sắp từ lớn tới nhỏ. Dùng cho câu hỏi như 'tiêu nhiều nhất vào đâu', 'mục nào chiếm bao nhiêu'.",
+        { period: PERIOD_PROPERTY, type: TYPE_PROPERTY },
+        ["period", "type"],
+    ),
+    tool(
+        "compare_periods",
+        "So sánh tổng chi hoặc thu của hai khoảng thời gian; `base_period` là kỳ để so (thường là kỳ trước), `period` là kỳ đang hỏi. Trả về tổng của hai kỳ, chênh lệch và phần trăm. Không truyền `category` thì kèm các mục tăng, giảm nhiều nhất; truyền `category` thì chỉ so riêng mục đó.",
+        {
+            base_period: {
+                type: "string",
+                description: `Kỳ để so (thường là kỳ trước). ${PERIOD_DESCRIPTION}`,
+            },
+            period: {
+                type: "string",
+                description: `Kỳ đang hỏi. ${PERIOD_DESCRIPTION}`,
+            },
+            type: TYPE_PROPERTY,
+            category: {
+                type: "string",
+                description: `Không bắt buộc: chỉ so riêng một mục. ${CATEGORY_DESCRIPTION}`,
+            },
+        },
+        ["base_period", "period", "type"],
+    ),
+    tool(
+        "list_transactions",
+        "Liệt kê từng khoản chi/thu cụ thể (ngày, mục, số tiền, mô tả) trong một khoảng thời gian, kèm tổng số khoản khớp. Dùng khi người dùng hỏi khoản cụ thể như 'khoản lớn nhất', 'các lần mua cà phê', 'mấy khoản gần đây'.",
+        {
+            period: PERIOD_PROPERTY,
+            type: {
+                ...TYPE_PROPERTY,
+                description:
+                    "Không bắt buộc: expense là chi, income là thu. Bỏ trống thì lấy cả hai.",
+            },
+            category: {
+                type: "string",
+                description: `Không bắt buộc: chỉ lấy một mục. ${CATEGORY_DESCRIPTION}`,
+            },
+            sort: {
+                type: "string",
+                enum: ["newest", "largest"],
+                description:
+                    "newest là mới nhất trước (mặc định), largest là số tiền lớn nhất trước.",
+            },
+            limit: {
+                type: "integer",
+                description: `Số khoản tối đa trả về, mặc định ${DEFAULT_LIMIT}, tối đa ${MAX_LIMIT}.`,
+            },
+        },
+        ["period"],
+    ),
+    tool(
+        "get_spending_review",
+        "Tổng quan chi tiêu của một khoảng thời gian trong một lần gọi: tổng chi, tổng thu, số còn lại; so với cùng kỳ trước đó (`previous_period`, server tự chọn) kèm các mục tăng, giảm nhiều nhất; năm mục chi lớn nhất kèm phần trăm và số khoản; năm khoản chi lớn nhất. Dùng khi người dùng xin nhận xét, lời khuyên, hoặc hỏi chung như 'tháng này tôi tiêu thế nào', 'nên bớt ở đâu', 'làm sao tiết kiệm'.",
+        { period: PERIOD_PROPERTY },
+        ["period"],
+    ),
+    tool(
+        "list_categories",
+        "Danh sách tên các mục chi và thu của người dùng. Dùng khi người dùng hỏi có những mục nào, hoặc khi cần biết tên mục đúng.",
+        {
+            type: {
+                ...TYPE_PROPERTY,
+                description:
+                    "Không bắt buộc: expense là mục chi, income là mục thu. Bỏ trống thì trả cả hai.",
+            },
+        },
+        [],
+    ),
+    tool(
+        "propose_transaction",
+        "Soạn một thẻ nháp ghi khoản chi/thu để người dùng xem lại và bấm Lưu. Không ghi gì cả. Gọi một lần cho mỗi khoản; tối đa 5 thẻ mỗi câu trả lời. Chỉ gọi khi người dùng nhờ ghi, hoặc đang trả lời/sửa khoản vừa bàn.",
+        {
+            type: TYPE_PROPERTY,
+            amount: {
+                type: "string",
+                description:
+                    'Số tiền đúng như người dùng gõ, ví dụ "30k", "1tr2", "30.000"; không tự đổi.',
+            },
+            category: {
+                type: "string",
+                description:
+                    'Tên một mục có sẵn cùng loại, khớp nhất với khoản (ví dụ "Ăn uống"); không phân biệt hoa thường và dấu. Không dùng "Không phân loại".',
+            },
+            date: {
+                type: "string",
+                description: `Ngày của khoản, một trong: ${ENTRY_DATE_FORMS}. Người dùng không nói ngày thì bỏ trống. Không tự tính ngày, năm hay tháng.`,
+            },
+            note: {
+                type: "string",
+                description:
+                    'Mô tả ngắn, là phần người dùng nói về khoản đó ("ăn sáng"), không phải cả câu. Không có thì bỏ trống.',
+            },
+            replaces: {
+                type: "integer",
+                description:
+                    "Số của thẻ đang sửa, lấy từ dòng [Thẻ N: ...] trong lịch sử. Chỉ truyền khi người dùng sửa một thẻ đã soạn.",
+            },
+        },
+        ["type", "amount", "category"],
+    ),
+];
+
+type Arguments = Record<string, unknown>;
+
+class ToolInputError extends Error {}
+
+function requireSuccess<Success extends { ok: true }>(
+    result: Success | { ok: false; error: string },
+): Success {
+    if (!result.ok) throw new ToolInputError(result.error);
+    return result as Success;
+}
+
+function parseArguments(rawArguments: string): Arguments {
     let parsed: unknown;
     try {
         parsed = JSON.parse(rawArguments || "{}");
     } catch {
-        return fail("Tham số không phải JSON hợp lệ.");
+        throw new ToolInputError("Tham số không phải JSON hợp lệ.");
     }
     if (
         typeof parsed !== "object" ||
         parsed === null ||
         Array.isArray(parsed)
     ) {
-        return fail("Tham số phải là một đối tượng JSON.");
+        throw new ToolInputError("Tham số phải là một đối tượng JSON.");
     }
-    return { ok: true, value: parsed as Arguments };
+    return parsed as Arguments;
 }
 
-function readText(
+function readOptionalText(
     argumentsObject: Arguments,
     name: string,
-    required: boolean,
-): Parsed<string | undefined> {
+): string | undefined {
     const value = argumentsObject[name];
-    if (value === undefined || value === null) {
-        return required
-            ? fail(`Thiếu tham số bắt buộc "${name}".`)
-            : { ok: true, value: undefined };
-    }
+    if (value === undefined || value === null) return undefined;
     if (typeof value !== "string" || value.trim() === "") {
-        return fail(`Tham số "${name}" phải là chuỗi không rỗng.`);
+        throw new ToolInputError(`Tham số "${name}" phải là chuỗi không rỗng.`);
     }
-    return { ok: true, value };
+    return value;
 }
 
-function readType(
+function readText(argumentsObject: Arguments, name: string): string {
+    const value = readOptionalText(argumentsObject, name);
+    if (value === undefined) {
+        throw new ToolInputError(`Thiếu tham số bắt buộc "${name}".`);
+    }
+    return value;
+}
+
+function readOptionalType(
     argumentsObject: Arguments,
-    required: boolean,
-): Parsed<TransactionType | undefined> {
+): TransactionType | undefined {
     const value = argumentsObject.type;
-    if (value === undefined || value === null) {
-        return required
-            ? fail('Thiếu tham số bắt buộc "type" (expense hoặc income).')
-            : { ok: true, value: undefined };
-    }
+    if (value === undefined || value === null) return undefined;
     if (value !== "expense" && value !== "income") {
-        return fail('Tham số "type" phải là "expense" hoặc "income".');
+        throw new ToolInputError(
+            'Tham số "type" phải là "expense" hoặc "income".',
+        );
     }
-    return { ok: true, value };
+    return value;
+}
+
+function readType(argumentsObject: Arguments): TransactionType {
+    const type = readOptionalType(argumentsObject);
+    if (type === undefined) {
+        throw new ToolInputError(
+            'Thiếu tham số bắt buộc "type" (expense hoặc income).',
+        );
+    }
+    return type;
 }
 
 function readPeriod(
     argumentsObject: Arguments,
     name: string,
     today: string,
-): Parsed<Period> {
-    const text = readText(argumentsObject, name, true);
-    if (!text.ok) return text;
-    const result = resolvePeriod(text.value as string, today);
-    return result.ok ? { ok: true, value: result.period } : fail(result.error);
+): Period {
+    return requireSuccess(resolvePeriod(readText(argumentsObject, name), today))
+        .period;
 }
 
-function readSort(argumentsObject: Arguments): Parsed<"newest" | "largest"> {
+function readSort(argumentsObject: Arguments): "newest" | "largest" {
     const value = argumentsObject.sort ?? "newest";
     if (value !== "newest" && value !== "largest") {
-        return fail('Tham số "sort" phải là "newest" hoặc "largest".');
+        throw new ToolInputError(
+            'Tham số "sort" phải là "newest" hoặc "largest".',
+        );
     }
-    return { ok: true, value };
+    return value;
 }
 
-function readLimit(argumentsObject: Arguments): Parsed<number> {
+function readLimit(argumentsObject: Arguments): number {
     const value = argumentsObject.limit ?? DEFAULT_LIMIT;
     if (typeof value !== "number" || !Number.isInteger(value)) {
-        return fail('Tham số "limit" phải là số nguyên.');
+        throw new ToolInputError('Tham số "limit" phải là số nguyên.');
     }
-    return { ok: true, value: Math.min(Math.max(value, 1), MAX_LIMIT) };
+    return Math.min(Math.max(value, 1), MAX_LIMIT);
 }
 
-function filterByCategory(
+function matchCategoryIds(
+    categoryName: string | undefined,
+    context: ToolContext,
+    type: TransactionType | undefined,
+): (string | null)[] | undefined {
+    if (categoryName === undefined) return undefined;
+    return requireSuccess(matchCategory(categoryName, context.categories, type))
+        .ids;
+}
+
+function inCategories(
     transactions: Transaction[],
-    ids: (string | null)[],
+    ids: (string | null)[] | undefined,
 ): Transaction[] {
+    if (!ids) return transactions;
     return transactions.filter((transaction) =>
         ids.includes(transaction.categoryId),
     );
 }
 
-async function getSummary(
-    argumentsObject: Arguments,
-    context: ToolContext,
-): Promise<unknown> {
-    const period = readPeriod(argumentsObject, "period", context.today);
-    if (!period.ok) return period;
-    const transactions = await context.loadTransactions(
-        period.value.start,
-        period.value.end,
-    );
-    return { period: period.value.label, ...summarize(transactions) };
+function load(context: ToolContext, period: Period): Promise<Transaction[]> {
+    return context.loadTransactions(period.start, period.end);
 }
 
-async function getByCategory(
-    argumentsObject: Arguments,
-    context: ToolContext,
-): Promise<unknown> {
+async function getSummary(argumentsObject: Arguments, context: ToolContext) {
     const period = readPeriod(argumentsObject, "period", context.today);
-    if (!period.ok) return period;
-    const type = readType(argumentsObject, true);
-    if (!type.ok) return type;
-    const transactions = await context.loadTransactions(
-        period.value.start,
-        period.value.end,
-    );
     return {
-        period: period.value.label,
-        type: type.value,
-        ...byCategory(transactions, type.value as TransactionType),
+        period: period.label,
+        ...summarize(await load(context, period)),
+    };
+}
+
+async function getByCategory(argumentsObject: Arguments, context: ToolContext) {
+    const period = readPeriod(argumentsObject, "period", context.today);
+    const type = readType(argumentsObject);
+    return {
+        period: period.label,
+        type,
+        ...byCategory(await load(context, period), type),
     };
 }
 
 async function comparePeriods(
     argumentsObject: Arguments,
     context: ToolContext,
-): Promise<unknown> {
+) {
     const basePeriod = readPeriod(
         argumentsObject,
         "base_period",
         context.today,
     );
-    if (!basePeriod.ok) return basePeriod;
     const period = readPeriod(argumentsObject, "period", context.today);
-    if (!period.ok) return period;
-    const typeResult = readType(argumentsObject, true);
-    if (!typeResult.ok) return typeResult;
-    const type = typeResult.value as TransactionType;
-    const categoryName = readText(argumentsObject, "category", false);
-    if (!categoryName.ok) return categoryName;
-
-    let ids: (string | null)[] | undefined;
-    if (categoryName.value !== undefined) {
-        const match = matchCategory(
-            categoryName.value,
-            context.categories,
-            type,
-        );
-        if (!match.ok) return match;
-        ids = match.ids;
-    }
-
-    let [previous, current] = await Promise.all([
-        context.loadTransactions(basePeriod.value.start, basePeriod.value.end),
-        context.loadTransactions(period.value.start, period.value.end),
+    const type = readType(argumentsObject);
+    const categoryName = readOptionalText(argumentsObject, "category");
+    const ids = matchCategoryIds(categoryName, context, type);
+    const [previous, current] = await Promise.all([
+        load(context, basePeriod),
+        load(context, period),
     ]);
-    if (ids) {
-        previous = filterByCategory(previous, ids);
-        current = filterByCategory(current, ids);
-    }
     return {
-        base_period: basePeriod.value.label,
-        period: period.value.label,
-        ...(categoryName.value !== undefined && {
-            category: categoryName.value,
-        }),
-        ...compare(previous, current, type, ids === undefined),
+        base_period: basePeriod.label,
+        period: period.label,
+        ...(categoryName !== undefined && { category: categoryName }),
+        ...compare(
+            inCategories(previous, ids),
+            inCategories(current, ids),
+            type,
+            ids === undefined,
+        ),
     };
 }
 
 async function listMatchingTransactions(
     argumentsObject: Arguments,
     context: ToolContext,
-): Promise<unknown> {
+) {
     const period = readPeriod(argumentsObject, "period", context.today);
-    if (!period.ok) return period;
-    const type = readType(argumentsObject, false);
-    if (!type.ok) return type;
-    const categoryName = readText(argumentsObject, "category", false);
-    if (!categoryName.ok) return categoryName;
+    const type = readOptionalType(argumentsObject);
+    const categoryName = readOptionalText(argumentsObject, "category");
     const sort = readSort(argumentsObject);
-    if (!sort.ok) return sort;
     const limit = readLimit(argumentsObject);
-    if (!limit.ok) return limit;
-
-    let ids: (string | null)[] | undefined;
-    if (categoryName.value !== undefined) {
-        const match = matchCategory(
-            categoryName.value,
-            context.categories,
-            type.value,
-        );
-        if (!match.ok) return match;
-        ids = match.ids;
-    }
-
-    let transactions = await context.loadTransactions(
-        period.value.start,
-        period.value.end,
+    const ids = matchCategoryIds(categoryName, context, type);
+    const transactions = (await load(context, period)).filter(
+        (transaction) => !type || transaction.type === type,
     );
-    if (type.value) {
-        transactions = transactions.filter(
-            (transaction) => transaction.type === type.value,
-        );
-    }
-    if (ids) transactions = filterByCategory(transactions, ids);
     return {
-        period: period.value.label,
-        ...listTransactions(transactions, sort.value, limit.value),
+        period: period.label,
+        ...listTransactions(inCategories(transactions, ids), sort, limit),
     };
 }
 
 async function getSpendingReview(
     argumentsObject: Arguments,
     context: ToolContext,
-): Promise<unknown> {
+) {
     const period = readPeriod(argumentsObject, "period", context.today);
-    if (!period.ok) return period;
-    const previousPeriod = comparablePeriodBefore(period.value);
+    const previousPeriod = comparablePeriodBefore(period);
     const [previous, current] = await Promise.all([
-        context.loadTransactions(previousPeriod.start, previousPeriod.end),
-        context.loadTransactions(period.value.start, period.value.end),
+        load(context, previousPeriod),
+        load(context, period),
     ]);
     return {
-        period: period.value.label,
+        period: period.label,
         previous_period: previousPeriod.label,
         ...spendingReview(previous, current),
     };
 }
 
-function listCategories(
-    argumentsObject: Arguments,
-    context: ToolContext,
-): object {
-    const type = readType(argumentsObject, false);
-    if (!type.ok) return type;
+function listCategories(argumentsObject: Arguments, context: ToolContext) {
+    const type = readOptionalType(argumentsObject);
     const namesOf = (wanted: TransactionType) =>
         context.categories
             .filter((category) => category.type === wanted)
             .map((category) => category.name);
     return {
-        ...(type.value !== "income" && { expense: namesOf("expense") }),
-        ...(type.value !== "expense" && { income: namesOf("income") }),
+        ...(type !== "income" && { expense: namesOf("expense") }),
+        ...(type !== "expense" && { income: namesOf("income") }),
     };
 }
 
-function readNote(argumentsObject: Arguments): Parsed<string | null> {
+function readNote(argumentsObject: Arguments): string | null {
     const value = argumentsObject.note;
-    if (value === undefined || value === null) return { ok: true, value: null };
+    if (value === undefined || value === null) return null;
     if (typeof value !== "string") {
-        return fail('Tham số "note" phải là chuỗi.');
+        throw new ToolInputError('Tham số "note" phải là chuỗi.');
     }
     const collapsed = value
         .replace(/\s+/g, " ")
         .trim()
         .slice(0, MAX_NOTE_LENGTH);
-    return { ok: true, value: collapsed === "" ? null : collapsed };
+    return collapsed === "" ? null : collapsed;
 }
 
 function readReplaces(
     argumentsObject: Arguments,
     cards: CardState[],
-): Parsed<number | null> {
+): number | null {
     const value = argumentsObject.replaces;
-    if (value === undefined || value === null) return { ok: true, value: null };
+    if (value === undefined || value === null) return null;
     if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
-        return fail(
+        throw new ToolInputError(
             'Tham số "replaces" phải là số thứ tự thẻ (số nguyên dương).',
         );
     }
     const card = cards.find((candidate) => candidate.number === value);
     if (!card) {
-        return fail(
+        throw new ToolInputError(
             `Không có thẻ ${value} trong cuộc trò chuyện; kiểm tra lại "replaces".`,
         );
     }
     if (card.status === "saved") {
-        return fail(
+        throw new ToolInputError(
             `Thẻ ${value} đã được lưu; không soạn lại, bảo người dùng sửa khoản đó ở tab Danh sách.`,
         );
     }
-    return { ok: true, value: card.status === "open" ? value : null };
+    return card.status === "open" ? value : null;
 }
 
-function proposeTransaction(
-    argumentsObject: Arguments,
-    context: ToolContext,
-): object {
-    const typeResult = readType(argumentsObject, true);
-    if (!typeResult.ok) return typeResult;
-    const type = typeResult.value as TransactionType;
-    const amountText = readText(argumentsObject, "amount", true);
-    if (!amountText.ok) return amountText;
-    const amount = parseAmount(amountText.value as string);
-    if (!amount.ok) return amount;
-    const categoryName = readText(argumentsObject, "category", true);
-    if (!categoryName.ok) return categoryName;
-    if (
-        normalizeName(categoryName.value as string) ===
-        normalizeName(UNCATEGORIZED)
-    ) {
-        return fail(
+function proposeTransaction(argumentsObject: Arguments, context: ToolContext) {
+    const type = readType(argumentsObject);
+    const { amount } = requireSuccess(
+        parseAmount(readText(argumentsObject, "amount")),
+    );
+    const categoryName = readText(argumentsObject, "category");
+    if (normalizeName(categoryName) === normalizeName(UNCATEGORIZED)) {
+        throw new ToolInputError(
             `Không soạn được thẻ với mục "${UNCATEGORIZED}": khoản ghi phải có mục. Chọn mục có sẵn khớp nhất hoặc hỏi người dùng.`,
         );
     }
-    const match = matchCategory(
-        categoryName.value as string,
-        context.categories,
-        type,
-    );
-    if (!match.ok) return match;
-    const categoryId = match.ids[0];
+    const [categoryId] = requireSuccess(
+        matchCategory(categoryName, context.categories, type),
+    ).ids;
     const category = context.categories.find(
         (candidate) => candidate.id === categoryId,
     );
     if (categoryId === null || !category) {
-        return fail(`Không có mục "${categoryName.value}".`);
+        throw new ToolInputError(`Không có mục "${categoryName}".`);
     }
-    const dateText = readText(argumentsObject, "date", false);
-    if (!dateText.ok) return dateText;
-    const date = resolveEntryDate(dateText.value ?? "today", context.today);
-    if (!date.ok) return date;
+    const { date } = requireSuccess(
+        resolveEntryDate(
+            readOptionalText(argumentsObject, "date") ?? "today",
+            context.today,
+        ),
+    );
     const note = readNote(argumentsObject);
-    if (!note.ok) return note;
     const replaces = readReplaces(argumentsObject, context.cards);
-    if (!replaces.ok) return replaces;
     if (context.drafts.length >= MAX_DRAFTS_PER_REPLY) {
-        return fail(
+        throw new ToolInputError(
             `Mỗi lần chỉ soạn tối đa ${MAX_DRAFTS_PER_REPLY} thẻ; bảo người dùng gửi tiếp phần còn lại.`,
         );
     }
 
     context.drafts.push({
         type,
-        amount: amount.amount,
+        amount,
         categoryId,
         categoryName: category.name,
-        date: date.date,
-        note: note.value,
-        replaces: replaces.value,
+        date,
+        note,
+        replaces,
     });
     const card = [
-        `${type === "expense" ? "Chi" : "Thu"} ${formatVND(amount.amount)}`,
+        `${type === "expense" ? "Chi" : "Thu"} ${formatVND(amount)}`,
         category.name,
-        weekdayTitle(date.date),
-        note.value,
+        weekdayTitle(date),
+        note,
     ]
         .filter(Boolean)
         .join(" · ");
     return {
         card,
         note_for_reply: DRAFT_NOTE_FOR_REPLY,
-        ...(replaces.value !== null && { replaces: replaces.value }),
+        ...(replaces !== null && { replaces }),
     };
 }
+
+const TOOL_HANDLERS: Record<
+    string,
+    (argumentsObject: Arguments, context: ToolContext) => object
+> = {
+    get_summary: getSummary,
+    get_by_category: getByCategory,
+    compare_periods: comparePeriods,
+    list_transactions: listMatchingTransactions,
+    get_spending_review: getSpendingReview,
+    list_categories: listCategories,
+    propose_transaction: proposeTransaction,
+};
 
 export function replyForDraftsOnly(results: ToolResult[]): string | null {
     if (results.length === 0) return null;
@@ -623,30 +541,18 @@ export async function runTool(
     rawArguments: string,
     context: ToolContext,
 ): Promise<string> {
-    const handlers: Record<
-        string,
-        (
-            argumentsObject: Arguments,
-            context: ToolContext,
-        ) => object | Promise<object>
-    > = {
-        get_summary: getSummary,
-        get_by_category: getByCategory,
-        compare_periods: comparePeriods,
-        list_transactions: listMatchingTransactions,
-        get_spending_review: getSpendingReview,
-        list_categories: listCategories,
-        propose_transaction: proposeTransaction,
-    };
-    const handler = Object.hasOwn(handlers, name) ? handlers[name] : undefined;
-    if (!handler) {
+    if (!Object.hasOwn(TOOL_HANDLERS, name)) {
         return JSON.stringify({ error: `Không có công cụ ${name}` });
     }
-    const parsed = parseArguments(rawArguments);
-    if (!parsed.ok) return JSON.stringify({ error: parsed.error });
-    const result = await handler(parsed.value, context);
-    if ("ok" in result && result.ok === false && "error" in result) {
-        return JSON.stringify({ error: result.error });
+    try {
+        const handler = TOOL_HANDLERS[name];
+        return JSON.stringify(
+            await handler(parseArguments(rawArguments), context),
+        );
+    } catch (error) {
+        if (error instanceof ToolInputError) {
+            return JSON.stringify({ error: error.message });
+        }
+        throw error;
     }
-    return JSON.stringify(result);
 }

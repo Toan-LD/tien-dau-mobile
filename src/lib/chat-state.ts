@@ -28,7 +28,7 @@ export type ChatState = {
     partialReply?: PartialReply;
 };
 
-export type ChatAction =
+type ChatAction =
     | { type: "send"; id: string; text: string }
     | { type: "retry"; errorId: string }
     | {

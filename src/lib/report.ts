@@ -1,3 +1,4 @@
+import type { TxType } from "@/lib/categories";
 import type { Transaction } from "@/lib/transactions";
 
 export type CategoryTotal = {
@@ -6,7 +7,7 @@ export type CategoryTotal = {
     icon: string | null;
     total: number;
 };
-export type MonthReport = {
+type MonthReport = {
     income: number;
     expense: number;
     balance: number;
@@ -14,56 +15,56 @@ export type MonthReport = {
     incomeByCategory: CategoryTotal[];
 };
 
-function counted(txs: Transaction[]) {
-    return txs.filter((t) => t.type === "income" || t.type === "expense");
+function ofType(transactions: Transaction[], type: TxType): Transaction[] {
+    return transactions.filter((transaction) => transaction.type === type);
 }
 
-export function sumByType(txs: Transaction[]): {
+function totalOf(transactions: Transaction[], type: TxType): number {
+    return ofType(transactions, type).reduce(
+        (total, transaction) => total + transaction.amount,
+        0,
+    );
+}
+
+export function sumByType(transactions: Transaction[]): {
     income: number;
     expense: number;
 } {
-    let income = 0;
-    let expense = 0;
-    for (const t of counted(txs)) {
-        if (t.type === "income") income += t.amount;
-        else expense += t.amount;
-    }
-    return { income, expense };
+    return {
+        income: totalOf(transactions, "income"),
+        expense: totalOf(transactions, "expense"),
+    };
 }
 
-function groupByCategory(txs: Transaction[]): CategoryTotal[] {
+function groupByCategory(transactions: Transaction[]): CategoryTotal[] {
     const groups = new Map<string, CategoryTotal>();
-    for (const t of txs) {
-        const key = t.categoryId ?? "";
-        const g = groups.get(key);
-        if (g) g.total += t.amount;
+    for (const transaction of transactions) {
+        const key = transaction.categoryId ?? "";
+        const group = groups.get(key);
+        if (group) group.total += transaction.amount;
         else {
             groups.set(key, {
-                categoryId: t.categoryId,
-                name: t.category?.name ?? "Không phân loại",
-                icon: t.category?.icon ?? null,
-                total: t.amount,
+                categoryId: transaction.categoryId,
+                name: transaction.category?.name ?? "Không phân loại",
+                icon: transaction.category?.icon ?? null,
+                total: transaction.amount,
             });
         }
     }
     return [...groups.values()].sort(
-        (a, b) => b.total - a.total || a.name.localeCompare(b.name),
+        (left, right) =>
+            right.total - left.total || left.name.localeCompare(right.name),
     );
 }
 
-export function buildMonthReport(txs: Transaction[]): MonthReport {
-    const list = counted(txs);
-    const { income, expense } = sumByType(list);
+export function buildMonthReport(transactions: Transaction[]): MonthReport {
+    const { income, expense } = sumByType(transactions);
     return {
         income,
         expense,
         balance: income - expense,
-        expenseByCategory: groupByCategory(
-            list.filter((t) => t.type === "expense"),
-        ),
-        incomeByCategory: groupByCategory(
-            list.filter((t) => t.type === "income"),
-        ),
+        expenseByCategory: groupByCategory(ofType(transactions, "expense")),
+        incomeByCategory: groupByCategory(ofType(transactions, "income")),
     };
 }
 
@@ -94,17 +95,8 @@ export function toDonutSlices(items: CategoryTotal[]): DonutSlice[] {
     if (rest.length === 0) return top;
     if (rest.length === 1) return [...top, slice(rest[0], "other")];
     const restTotal = rest.reduce((s, c) => s + c.total, 0);
-    return [
-        ...top,
-        {
-            key: "other",
-            name: "Khác",
-            icon: null,
-            total: restTotal,
-            share: restTotal / sum,
-            slot: "other",
-        },
-    ];
+    const other = { categoryId: "other", name: "Khác", icon: null };
+    return [...top, slice({ ...other, total: restTotal }, "other")];
 }
 
 export type MonthTotal = { year: number; month: number; total: number };

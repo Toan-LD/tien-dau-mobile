@@ -54,19 +54,20 @@ import { useDeleteTransaction } from "@/lib/use-transaction";
 
 const HINT_KEY = "hint.swipe.v1";
 
-const MODES: readonly { value: PeriodMode; label: string }[] = [
-    { value: "day", label: "Ngày" },
-    { value: "week", label: "Tuần" },
-    { value: "month", label: "Tháng" },
-];
-
 const UNIT: Record<PeriodMode, string> = {
     day: "Ngày",
     week: "Tuần",
     month: "Tháng",
 };
 
-type Row = { kind: "day"; group: DayGroup } | { kind: "tx"; tx: Transaction };
+const MODES = (["day", "week", "month"] as const).map((value) => ({
+    value,
+    label: UNIT[value],
+}));
+
+type Row =
+    | { kind: "day"; group: DayGroup }
+    | { kind: "transaction"; transaction: Transaction };
 
 const NO_ANCHOR = { disabled: true };
 
@@ -74,19 +75,29 @@ function rowType(row: Row): Row["kind"] {
     return row.kind;
 }
 
-function toRows(mode: PeriodMode, list: Transaction[]): Row[] {
-    if (mode === "day") return list.map((tx) => ({ kind: "tx", tx }));
-    return groupByDay(list).flatMap((group): Row[] => [
+function transactionRow(transaction: Transaction): Row {
+    return { kind: "transaction", transaction };
+}
+
+function toRows(mode: PeriodMode, transactions: Transaction[]): Row[] {
+    if (mode === "day") return transactions.map(transactionRow);
+    return groupByDay(transactions).flatMap((group): Row[] => [
         { kind: "day", group },
-        ...group.items.map((tx): Row => ({ kind: "tx", tx })),
+        ...group.items.map(transactionRow),
     ]);
+}
+
+function yearMonthOf(date: string) {
+    return { year: Number(date.slice(0, 4)), month: Number(date.slice(5, 7)) };
 }
 
 function useFilterLabel(ids: string[]): string | null {
     const expense = useQuery(categoriesQuery("expense")).data ?? [];
     const income = useQuery(categoriesQuery("income")).data ?? [];
     if (ids.length === 0) return null;
-    const byId = new Map([...expense, ...income].map((c) => [c.id, c.name]));
+    const byId = new Map(
+        [...expense, ...income].map((category) => [category.id, category.name]),
+    );
     const names = ids.map((id) =>
         id === NO_CATEGORY ? "Không phân loại" : (byId.get(id) ?? "Mục đã xoá"),
     );
@@ -172,9 +183,9 @@ export default function ListScreen() {
     const navigation =
         useNavigation<BottomTabNavigationProp<Record<string, undefined>>>();
     const listRef = useRef<FlashListRef<Row>>(null);
-    const deleteRow = (tx: Transaction) => {
+    const deleteRow = (transaction: Transaction) => {
         listRef.current?.prepareForLayoutAnimationRender();
-        remove(tx);
+        remove(transaction);
     };
     useEffect(
         () =>
@@ -207,12 +218,15 @@ export default function ListScreen() {
         </StatRow>
     );
 
-    const openTransaction = (tx: Transaction) =>
-        router.push({ pathname: "/transaction/[id]", params: { id: tx.id } });
-    const editTransaction = (tx: Transaction) =>
+    const openTransaction = (transaction: Transaction) =>
+        router.push({
+            pathname: "/transaction/[id]",
+            params: { id: transaction.id },
+        });
+    const editTransaction = (transaction: Transaction) =>
         router.push({
             pathname: "/transaction/[id]/edit",
-            params: { id: tx.id },
+            params: { id: transaction.id },
         });
 
     return (
@@ -251,7 +265,9 @@ export default function ListScreen() {
                     onMomentumScrollEnd={allowSwipes}
                     data={rows}
                     keyExtractor={(row) =>
-                        row.kind === "day" ? `day-${row.group.date}` : row.tx.id
+                        row.kind === "day"
+                            ? `day-${row.group.date}`
+                            : row.transaction.id
                     }
                     ListHeaderComponent={header}
                     ListFooterComponent={<View style={styles.listEnd} />}
@@ -273,8 +289,8 @@ export default function ListScreen() {
                             />
                         ) : (
                             <TransactionRow
-                                tx={item.tx}
-                                peekHint={item.tx.id === hintId}
+                                tx={item.transaction}
+                                peekHint={item.transaction.id === hintId}
                                 onPeekDone={clearHint}
                                 onPress={openTransaction}
                                 onEdit={editTransaction}
@@ -308,14 +324,8 @@ export default function ListScreen() {
             />
             <MonthPicker
                 visible={monthPickerOpen}
-                value={{
-                    year: Number(anchor.slice(0, 4)),
-                    month: Number(anchor.slice(5, 7)),
-                }}
-                max={{
-                    year: Number(today.slice(0, 4)),
-                    month: Number(today.slice(5, 7)),
-                }}
+                value={yearMonthOf(anchor)}
+                max={yearMonthOf(today)}
                 onSelect={({ year, month }) => {
                     goTo(toLocalDateString(new Date(year, month - 1, 1)));
                     setMonthPickerOpen(false);

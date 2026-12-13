@@ -50,7 +50,7 @@ export function PeriodReportSheet({
     );
     const total = isExpense ? report.expense : report.income;
     const totalLabel = isExpense ? "Tổng chi" : "Tổng thu";
-    const selected = slices.find((s) => s.key === selectedKey) ?? null;
+    const selected = slices.find((slice) => slice.key === selectedKey) ?? null;
 
     const changeType = (next: TxType) => {
         setType(next);

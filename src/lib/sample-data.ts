@@ -1,12 +1,17 @@
-import type { Category, TxType } from "@/lib/categories";
-import { addDays, toLocalDateString } from "@/lib/dates";
+import {
+    CATEGORY_COLUMNS,
+    toCategory,
+    type Category,
+    type TxType,
+} from "@/lib/categories";
+import { addDays, parseLocalDate, toLocalDateString } from "@/lib/dates";
 import { requireUserId } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { defaultWalletId, notifyTransactionsChanged } from "@/lib/transactions";
 
 export const SAMPLE_MARKER = "sample-data";
 
-export type SampleRow = {
+type SampleRow = {
     type: TxType;
     amount: number;
     category_id: string;
@@ -235,11 +240,8 @@ export function generateSampleTransactions({
     ) => {
         const category = resolveCategory(categories, rule.type, rule.category);
         if (!category) return;
-        const [y, m, d] = date.split("-").map(Number);
-        const at = new Date(
-            y,
-            m - 1,
-            d,
+        const at = parseLocalDate(date);
+        at.setHours(
             Math.floor(between(rule.hour[0], rule.hour[1] + 1)),
             Math.floor(rand() * 60),
         );
@@ -287,43 +289,32 @@ export function generateSampleTransactions({
     return rows.sort((a, b) => a.created_at.localeCompare(b.created_at));
 }
 
+const BATCH_SIZE = 200;
+
 export async function insertSampleData(now = new Date()): Promise<number> {
     const userId = await requireUserId();
     const walletId = await defaultWalletId(userId);
     const { data, error } = await supabase
         .from("categories")
-        .select("id,name,icon,type,sort_order");
+        .select(CATEGORY_COLUMNS);
     if (error) throw error;
-    const categories: Category[] = (data ?? []).map((c) => ({
-        id: c.id,
-        name: c.name,
-        icon: c.icon,
-        type: c.type as TxType,
-        sortOrder: c.sort_order,
-    }));
     const rows = generateSampleTransactions({
         from: `${now.getFullYear()}-01-01`,
         now,
-        categories,
+        categories: (data ?? []).map(toCategory),
         seed: Date.now(),
-    });
-    const BATCH = 200;
-    const batches: (typeof rows)[] = [];
-    for (let i = 0; i < rows.length; i += BATCH) {
-        batches.push(rows.slice(i, i + BATCH));
+    }).map((row) => ({
+        ...row,
+        user_id: userId,
+        wallet_id: walletId,
+        receipt_url: SAMPLE_MARKER,
+    }));
+    const inserts = [];
+    for (let start = 0; start < rows.length; start += BATCH_SIZE) {
+        const batch = rows.slice(start, start + BATCH_SIZE);
+        inserts.push(supabase.from("transactions").insert(batch));
     }
-    const results = await Promise.all(
-        batches.map((batch) =>
-            supabase.from("transactions").insert(
-                batch.map((r) => ({
-                    ...r,
-                    user_id: userId,
-                    wallet_id: walletId,
-                    receipt_url: SAMPLE_MARKER,
-                })),
-            ),
-        ),
-    );
+    const results = await Promise.all(inserts);
     const failed = results.find((r) => r.error);
     notifyTransactionsChanged();
     if (failed?.error) throw failed.error;

@@ -219,6 +219,43 @@ Deno.test("compare_periods với category bỏ phần breakdown", async () => {
     assert(!("biggest_increases" in result));
 });
 
+Deno.test(
+    "get_spending_review tự lấy cùng kỳ trước và gộp số liệu",
+    async () => {
+        const { context, requests } = makeContext();
+        const result = await call(
+            "get_spending_review",
+            { period: "this_month" },
+            context,
+        );
+        assertEquals(requests, [
+            ["2026-10-01", "2026-10-06"],
+            ["2026-11-01", "2026-11-06"],
+        ]);
+        assertEquals(result.period, "Tháng 11/2026 (01/11/2026 – 06/11/2026)");
+        assertEquals(
+            result.previous_period,
+            "Cùng kỳ trước đó (01/10/2026 – 06/10/2026)",
+        );
+        assertEquals(result.expense, "145.000 đ");
+        assertEquals(result.compared_to_previous.total, "145.000 đ");
+        assertEquals(result.top_categories[0], {
+            name: "Ăn uống",
+            total: "100.000 đ",
+            share: "69%",
+            count: 1,
+        });
+        assertEquals(result.largest_expenses[0].amount, "100.000 đ");
+        assertEquals(result.largest_expenses.length, 3);
+    },
+);
+
+Deno.test("get_spending_review thiếu period thì trả lỗi", async () => {
+    const { context } = makeContext();
+    const result = await call("get_spending_review", {}, context);
+    assert("error" in result);
+});
+
 Deno.test("list_categories chỉ trả khoá được hỏi", async () => {
     const { context } = makeContext();
     assertEquals(await call("list_categories", {}, context), {
@@ -293,6 +330,7 @@ Deno.test("TOOL_DEFINITIONS có đúng tham số bắt buộc", () => {
         get_by_category: ["period", "type"],
         compare_periods: ["base_period", "period", "type"],
         list_transactions: ["period"],
+        get_spending_review: ["period"],
         list_categories: [],
         propose_transaction: ["type", "amount", "category"],
     });

@@ -34,6 +34,7 @@ Chi phí là yếu tố quyết định: dùng **model giá rẻ của Trung Qu�
 - Lưu lịch sử chat lên server. **[Claude]**
 - Streaming (chữ hiện dần). **[Claude]** Lý do: streaming qua `fetch` trong React Native / Expo Go phức tạp; trả lời một lần là đủ cho câu trả lời ngắn.
 - Tư vấn tài chính, đầu tư, ngân sách.
+  *(Cập nhật 2026-12-13, theo yêu cầu của chủ app: chatbot được **nhận xét và gợi ý về chi tiêu** dựa trên chính số liệu thu chi của người dùng. Tư vấn đầu tư, vay mượn, bảo hiểm vẫn từ chối. Xem ghi chú cuối §5.6.)*
 
 **Thất bại dù vẫn "chạy được"** (anti-goals)
 - Bot **bịa hoặc tính sai số tiền**, hoặc hiểu sai khoảng thời gian (ví dụ "hôm nay" bị lệch một ngày do múi giờ).
@@ -197,6 +198,12 @@ Người dùng gọi tên gần đúng ("ăn", "xăng") thì chọn mục khớp
 ## Hướng dẫn dùng ứng dụng
 {nội dung app-guide.ts}
 ```
+
+*(Cập nhật 2026-12-13: chủ app thấy câu trả lời "như một đoạn văn cứng nhắc" và muốn có lời khuyên. Thay đổi so với prompt ở trên, bản đang chạy nằm trong `system-prompt.ts`:*
+- *Phạm vi thêm việc "nhận xét và gợi ý về chi tiêu"; thêm mục "Nhận xét và gợi ý" (gợi ý phải cụ thể, có tên mục hoặc khoản và con số từ tool; không khuyên chung chung; không khuyên cắt khoản cố định).*
+- *"Cách trả lời": dòng đầu là câu trả lời chính; từ hai ý chi tiết thì mỗi ý một dòng `- `; câu hỏi số liệu có thêm phần `Gợi ý:` 2–3 dòng; câu nhờ ghi, hỏi cách dùng và câu từ chối vẫn 1–2 câu. Vẫn là chữ thường, không in đậm, không tiêu đề, nên app không phải đổi cách hiển thị.*
+- *Tool mới `get_spending_review(period)`: một lần gọi trả tổng chi/thu/còn lại, so với cùng kỳ trước đó (server tự chọn kỳ bằng `comparablePeriodBefore` trong `_shared/periods.ts`: tháng đang dở so với cùng số ngày đầu tháng trước, tháng trọn so với cả tháng trước, năm đang dở so với cùng kỳ năm trước, khoảng tối đa 7 ngày lùi đúng 7 ngày, còn lại lấy khoảng bằng nó ngay trước), năm mục chi lớn nhất và năm khoản chi lớn nhất. Lý do gộp: nhà cung cấp model hiện tại (zpro) chỉ trả một lời gọi tool mỗi lượt, nên mỗi tool gọi thêm là thêm một lượt gọi model.*
+- *Giới hạn độ dài câu trả lời tăng từ 600 lên 1000 token (`MAX_ANSWER_TOKENS` trong `llm.ts`).)*
 
 *(Cập nhật 2026-11-06 sau khi rà soát prompt injection: thêm mục "An toàn". Tên mục là dữ liệu người dùng được ghép vào system prompt, nên trước khi ghép phải gộp xuống dòng thành khoảng trắng, cắt còn 40 ký tự và bọc trong ngoặc kép (`promptSafeName` trong `system-prompt.ts`). Migration `text_length_limits` giới hạn tên mục 40 ký tự và mô tả giao dịch 200 ký tự; app giới hạn cùng số qua `maxLength`. Câu trả lời vẽ bằng `Text` thường, không markdown, không nhận diện link, nên link do model in ra không bấm được; nếu sau này thêm markdown phải xem lại.)*
 

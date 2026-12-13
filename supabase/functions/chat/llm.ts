@@ -3,6 +3,7 @@ import type { ChatModel } from "./agent.ts";
 
 export const ATTEMPT_TIMEOUT_MILLISECONDS = 15_000;
 const EXTRA_ATTEMPTS = 1;
+const MAX_ANSWER_TOKENS = 1000;
 
 export type OpenAIModelConfig = {
     baseURL: string;
@@ -29,7 +30,7 @@ export function openAIModel(config: OpenAIModelConfig): ChatModel {
                     messages,
                     tools,
                     temperature: 0.2,
-                    max_tokens: 600,
+                    max_tokens: MAX_ANSWER_TOKENS,
                 },
                 { signal },
             );

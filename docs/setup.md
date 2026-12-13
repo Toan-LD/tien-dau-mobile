@@ -241,6 +241,10 @@ Chỉ cần đổi các secret `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, rồi
 
 Ngày 09/12/2026, `mistralai/mistral-large-4-1t-a52b` trên NVIDIA mất 5–56 giây cho mỗi lượt gọi (trước đó 2–6 giây) nên mọi câu hỏi đều hết giờ. Đã đổi sang `nvidia/nemotron-3-ultra-550b-a55b` (1,5–9 giây mỗi lượt).
 
+Ngày 13/12/2026, theo yêu cầu của chủ app, đổi sang `gpt-6-luna` qua zpro (`LLM_BASE_URL=https://api.zpro.io.vn/v1`). Bộ câu hỏi mẫu chạy một lần: đạt 30, không đạt 1, cần xem 7 (đều từ chối đúng), không lỗi; trung bình 4,8 giây mỗi câu, chậm nhất 12,2 giây. Câu không đạt là ghi nhiều khoản một lúc ("Ăn sáng 30k, cafe 25k, đổ xăng 100k"): qua zpro model chỉ trả về một thẻ cho khoản đầu tiên, nên hiện phải nhắn từng khoản một.
+
+Cùng ngày 13/12/2026, đổi tiếp sang `gpt-6.1-terra` (cũng qua zpro) cùng với quy tắc trả lời mới có phần "Gợi ý:" và tool `get_spending_review` (`gpt-6-terra` không có trên zpro). Bộ câu hỏi mẫu, hai lần chạy với 40 câu: đạt 31 cả hai lần, cần xem 7 (từ chối đúng), không đạt 1–2, lỗi 0–1; trung bình 5,8–7,1 giây mỗi câu, một câu hết giờ 30 giây ở lần chạy thứ hai. Ghi nhiều khoản một lúc vẫn chỉ ra một thẻ. Lần này có sửa code nên phải `functions deploy chat --use-api` sau khi `secrets set`. Cấu hình NVIDIA cũ còn nằm trong `supabase/functions/.env` dưới dạng dòng chú thích (`# LLM_...`): muốn đổi về thì bỏ dấu `#` ở ba dòng đó, xoá ba dòng zpro, rồi `secrets set` lại.
+
 ---
 
 ## Phần 8. Cài app bằng file APK (dùng hằng ngày, không cần chạy Expo)

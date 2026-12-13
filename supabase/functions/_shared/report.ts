@@ -176,3 +176,28 @@ export function listTransactions(
     }));
     return { total_count: transactions.length, shown: items.length, items };
 }
+
+const REVIEW_LIST_SIZE = 5;
+
+export function spendingReview(
+    previous: Transaction[],
+    current: Transaction[],
+): ReturnType<typeof summarize> & {
+    compared_to_previous: ReturnType<typeof compare>;
+    top_categories: ReturnType<typeof byCategory>["categories"];
+    largest_expenses: ReturnType<typeof listTransactions>["items"];
+} {
+    return {
+        ...summarize(current),
+        compared_to_previous: compare(previous, current, "expense", true),
+        top_categories: byCategory(current, "expense").categories.slice(
+            0,
+            REVIEW_LIST_SIZE,
+        ),
+        largest_expenses: listTransactions(
+            ofType(current, "expense"),
+            "largest",
+            REVIEW_LIST_SIZE,
+        ).items,
+    };
+}

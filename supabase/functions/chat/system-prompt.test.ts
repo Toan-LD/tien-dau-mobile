@@ -105,3 +105,17 @@ Deno.test("soạn thẻ ngay, không đọc danh mục trước", () => {
 Deno.test("gọi mọi công cụ cần thiết trong cùng một lượt", () => {
     assert(prompt.includes("gọi tất cả công cụ cần thiết trong cùng một lượt"));
 });
+
+Deno.test(
+    "phạm vi có nhận xét chi tiêu nhưng vẫn từ chối tư vấn đầu tư",
+    () => {
+        assert(prompt.includes("## Nhận xét và gợi ý"));
+        assert(prompt.includes("tư vấn đầu tư"));
+    },
+);
+
+Deno.test("câu trả lời số liệu có phần Gợi ý và không dồn một đoạn", () => {
+    assert(prompt.includes('"Gợi ý:"'));
+    assert(prompt.includes("Không viết dồn thành một đoạn văn dài"));
+    assert(!prompt.includes("thường 1–4 câu"));
+});

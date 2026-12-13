@@ -7,6 +7,7 @@ import {
 import { formatVND, parseAmount } from "../_shared/money.ts";
 import type { Period } from "../_shared/periods.ts";
 import {
+    comparablePeriodBefore,
     resolveEntryDate,
     resolvePeriod,
     weekdayTitle,
@@ -15,6 +16,7 @@ import {
     byCategory,
     compare,
     listTransactions,
+    spendingReview,
     summarize,
 } from "../_shared/report.ts";
 import type {
@@ -163,6 +165,21 @@ export const TOOL_DEFINITIONS: ChatCompletionTool[] = [
                         type: "integer",
                         description: `Số khoản tối đa trả về, mặc định ${DEFAULT_LIMIT}, tối đa ${MAX_LIMIT}.`,
                     },
+                },
+                required: ["period"],
+            },
+        },
+    },
+    {
+        type: "function",
+        function: {
+            name: "get_spending_review",
+            description:
+                "Tổng quan chi tiêu của một khoảng thời gian trong một lần gọi: tổng chi, tổng thu, số còn lại; so với cùng kỳ trước đó (`previous_period`, server tự chọn) kèm các mục tăng, giảm nhiều nhất; năm mục chi lớn nhất kèm phần trăm và số khoản; năm khoản chi lớn nhất. Dùng khi người dùng xin nhận xét, lời khuyên, hoặc hỏi chung như 'tháng này tôi tiêu thế nào', 'nên bớt ở đâu', 'làm sao tiết kiệm'.",
+            parameters: {
+                type: "object",
+                properties: {
+                    period: { type: "string", description: PERIOD_DESCRIPTION },
                 },
                 required: ["period"],
             },
@@ -447,6 +464,24 @@ async function listMatchingTransactions(
     };
 }
 
+async function getSpendingReview(
+    argumentsObject: Arguments,
+    context: ToolContext,
+): Promise<unknown> {
+    const period = readPeriod(argumentsObject, "period", context.today);
+    if (!period.ok) return period;
+    const previousPeriod = comparablePeriodBefore(period.value);
+    const [previous, current] = await Promise.all([
+        context.loadTransactions(previousPeriod.start, previousPeriod.end),
+        context.loadTransactions(period.value.start, period.value.end),
+    ]);
+    return {
+        period: period.value.label,
+        previous_period: previousPeriod.label,
+        ...spendingReview(previous, current),
+    };
+}
+
 function listCategories(
     argumentsObject: Arguments,
     context: ToolContext,
@@ -599,6 +634,7 @@ export async function runTool(
         get_by_category: getByCategory,
         compare_periods: comparePeriods,
         list_transactions: listMatchingTransactions,
+        get_spending_review: getSpendingReview,
         list_categories: listCategories,
         propose_transaction: proposeTransaction,
     };

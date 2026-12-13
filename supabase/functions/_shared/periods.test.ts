@@ -1,5 +1,6 @@
 import { assertEquals, assertFalse } from "@std/assert";
 import {
+    comparablePeriodBefore,
     resolveEntryDate,
     resolvePeriod,
     vietnamToday,
@@ -212,4 +213,108 @@ Deno.test("resolveEntryDate: YYYY-MM-DD, từ chối tương lai và rác", () =
     assertEquals(!future.ok && future.error.includes("trong tương lai"), true);
     assertFalse(resolveEntryDate("2026-02-30", "2026-11-06").ok);
     assertFalse(resolveEntryDate("tomorrow", "2026-11-06").ok);
+});
+
+function assertComparablePeriodBefore(
+    start: string,
+    end: string,
+    expectedStart: string,
+    expectedEnd: string,
+) {
+    const previous = comparablePeriodBefore({ start, end, label: "" });
+    assertEquals([previous.start, previous.end], [expectedStart, expectedEnd]);
+}
+
+Deno.test("kỳ trước của tháng đang dở là cùng số ngày đầu tháng trước", () => {
+    assertComparablePeriodBefore(
+        "2026-12-01",
+        "2026-12-13",
+        "2026-11-01",
+        "2026-11-13",
+    );
+    assertComparablePeriodBefore(
+        "2027-01-01",
+        "2027-01-10",
+        "2026-12-01",
+        "2026-12-10",
+    );
+    assertComparablePeriodBefore(
+        "2026-03-01",
+        "2026-03-30",
+        "2026-02-01",
+        "2026-02-28",
+    );
+});
+
+Deno.test("kỳ trước của một tháng trọn là cả tháng liền trước", () => {
+    assertComparablePeriodBefore(
+        "2026-11-01",
+        "2026-11-30",
+        "2026-10-01",
+        "2026-10-31",
+    );
+    assertComparablePeriodBefore(
+        "2026-02-01",
+        "2026-02-28",
+        "2026-01-01",
+        "2026-01-31",
+    );
+});
+
+Deno.test("kỳ trước của năm đang dở là cùng kỳ năm trước", () => {
+    assertComparablePeriodBefore(
+        "2026-01-01",
+        "2026-12-13",
+        "2025-01-01",
+        "2025-12-13",
+    );
+    assertComparablePeriodBefore(
+        "2028-01-01",
+        "2028-02-29",
+        "2027-01-01",
+        "2027-02-28",
+    );
+});
+
+Deno.test("kỳ trước của một ngày hay một tuần là lùi đúng bảy ngày", () => {
+    assertComparablePeriodBefore(
+        "2026-12-07",
+        "2026-12-09",
+        "2026-11-30",
+        "2026-12-02",
+    );
+    assertComparablePeriodBefore(
+        "2026-12-13",
+        "2026-12-13",
+        "2026-12-06",
+        "2026-12-06",
+    );
+});
+
+Deno.test("kỳ trước của khoảng dài bất kỳ là khoảng bằng nó ngay trước", () => {
+    assertComparablePeriodBefore(
+        "2026-10-10",
+        "2026-10-29",
+        "2026-09-20",
+        "2026-10-09",
+    );
+});
+
+Deno.test("kỳ trước có nhãn ghi rõ ngày", () => {
+    assertEquals(
+        comparablePeriodBefore({
+            start: "2026-12-01",
+            end: "2026-12-13",
+            label: "",
+        }).label,
+        "Cùng kỳ trước đó (01/11/2026 – 13/11/2026)",
+    );
+    assertEquals(
+        comparablePeriodBefore({
+            start: "2026-12-13",
+            end: "2026-12-13",
+            label: "",
+        }).label,
+        "Cùng kỳ trước đó (06/12/2026)",
+    );
 });

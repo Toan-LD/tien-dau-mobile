@@ -170,6 +170,55 @@ export function resolvePeriod(input: string, today: string): PeriodResult {
     return invalid(input);
 }
 
+const SHORT_PERIOD_DAYS = 7;
+
+export function comparablePeriodBefore(period: Period): Period {
+    const [startYear, startMonth, startDay] = period.start
+        .split("-")
+        .map(Number);
+    const [endYear, endMonth, endDay] = period.end.split("-").map(Number);
+    const labelled = (start: string, end: string): Period => ({
+        start,
+        end,
+        label:
+            start === end
+                ? `Cùng kỳ trước đó (${formatDate(start)})`
+                : `Cùng kỳ trước đó (${formatDate(start)} – ${formatDate(end)})`,
+    });
+    const sameDayOrMonthEnd = (year: number, month: number): string => {
+        const sameDay = `${pad(year, 4)}-${pad(month)}-${pad(endDay)}`;
+        const monthEnd = lastDayOfMonth(year, month);
+        return sameDay > monthEnd ? monthEnd : sameDay;
+    };
+    const startsOnFirstDay = startDay === 1;
+    const withinOneYear = startYear === endYear;
+
+    if (startsOnFirstDay && withinOneYear && startMonth === endMonth) {
+        const previousYear = startMonth === 1 ? startYear - 1 : startYear;
+        const previousMonth = startMonth === 1 ? 12 : startMonth - 1;
+        const coversWholeMonth =
+            period.end === lastDayOfMonth(endYear, endMonth);
+        return labelled(
+            `${pad(previousYear, 4)}-${pad(previousMonth)}-01`,
+            coversWholeMonth
+                ? lastDayOfMonth(previousYear, previousMonth)
+                : sameDayOrMonthEnd(previousYear, previousMonth),
+        );
+    }
+    if (startsOnFirstDay && withinOneYear && startMonth === 1) {
+        return labelled(
+            `${pad(startYear - 1, 4)}-01-01`,
+            sameDayOrMonthEnd(startYear - 1, endMonth),
+        );
+    }
+    const days =
+        (toMilliseconds(period.end) - toMilliseconds(period.start)) /
+            MILLISECONDS_PER_DAY +
+        1;
+    const shift = days <= SHORT_PERIOD_DAYS ? SHORT_PERIOD_DAYS : days;
+    return labelled(addDays(period.start, -shift), addDays(period.end, -shift));
+}
+
 const ENTRY_DATE_FORMS =
     "today, yesterday, day_before_yesterday, monday…sunday, DD/MM, day:DD, YYYY-MM-DD";
 

@@ -1,5 +1,11 @@
 import { assertEquals } from "@std/assert";
-import { byCategory, compare, listTransactions, summarize } from "./report.ts";
+import {
+    byCategory,
+    compare,
+    listTransactions,
+    spendingReview,
+    summarize,
+} from "./report.ts";
 import type { Transaction, TransactionType } from "./types.ts";
 
 function makeTransaction(
@@ -230,3 +236,51 @@ Deno.test(
         assertEquals(categoryNames, ["Big", "New", "Old"]);
     },
 );
+
+Deno.test("spendingReview gộp tổng, so kỳ trước, mục lớn và khoản lớn", () => {
+    const previous = [
+        makeTransaction("expense", 40000, "Ăn uống", "2026-10-02"),
+        makeTransaction("expense", 90000, "Đi lại", "2026-10-03"),
+    ];
+    const current = [
+        makeTransaction("expense", 100000, "Ăn uống", "2026-11-01"),
+        makeTransaction("expense", 20000, "Ăn uống", "2026-11-02"),
+        makeTransaction("expense", 50000, "Đi lại", "2026-11-02"),
+        makeTransaction("income", 1000000, "Lương", "2026-11-03"),
+    ];
+    const review = spendingReview(previous, current);
+    assertEquals(review.expense, "170.000 đ");
+    assertEquals(review.income, "1.000.000 đ");
+    assertEquals(review.count, 4);
+    assertEquals(review.compared_to_previous.base_total, "130.000 đ");
+    assertEquals(review.compared_to_previous.total, "170.000 đ");
+    assertEquals(
+        review.compared_to_previous.biggest_increases?.map((move) => move.name),
+        ["Ăn uống"],
+    );
+    assertEquals(
+        review.compared_to_previous.biggest_decreases?.map((move) => move.name),
+        ["Đi lại"],
+    );
+    assertEquals(review.top_categories, [
+        { name: "Ăn uống", total: "120.000 đ", share: "71%", count: 2 },
+        { name: "Đi lại", total: "50.000 đ", share: "29%", count: 1 },
+    ]);
+    assertEquals(
+        review.largest_expenses.map((item) => item.amount),
+        ["100.000 đ", "50.000 đ", "20.000 đ"],
+    );
+});
+
+Deno.test("spendingReview chỉ giữ năm mục và năm khoản chi lớn nhất", () => {
+    const current = [1, 2, 3, 4, 5, 6, 7].map((rank) =>
+        makeTransaction("expense", rank * 1000, `Mục ${rank}`, "2026-11-01"),
+    );
+    const review = spendingReview([], current);
+    assertEquals(
+        review.top_categories.map((category) => category.name),
+        ["Mục 7", "Mục 6", "Mục 5", "Mục 4", "Mục 3"],
+    );
+    assertEquals(review.largest_expenses.length, 5);
+    assertEquals(review.largest_expenses[0].amount, "7.000 đ");
+});

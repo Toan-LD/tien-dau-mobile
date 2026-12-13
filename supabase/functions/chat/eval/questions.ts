@@ -230,6 +230,21 @@ const numbersQuestions: EvalQuestion[] = [
             ).items.map((item) => item.amount),
         whenEmpty: ["không có", "chưa có"],
     },
+    {
+        id: "advice-month",
+        question: "Tháng này tôi chi tiêu thế nào, nên bớt ở đâu?",
+        check: "numbers",
+        expect: (context) => [
+            summarize(inPeriod(context, "this_month")).expense,
+            "Gợi ý",
+        ],
+    },
+    {
+        id: "advice-saving",
+        question: "Làm sao để tháng này tiết kiệm hơn?",
+        check: "numbers",
+        expect: () => ["Gợi ý"],
+    },
 ];
 
 const otherQuestions: EvalQuestion[] = [

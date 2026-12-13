@@ -130,3 +130,10 @@ Deno.test(
         );
     },
 );
+
+Deno.test("có câu xin nhận xét và mong phần Gợi ý", () => {
+    for (const id of ["advice-month", "advice-saving"]) {
+        assertEquals(find(id).check, "numbers", id);
+        assert(find(id).expect?.(context).includes("Gợi ý"), id);
+    }
+});
